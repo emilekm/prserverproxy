@@ -162,10 +162,12 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 	}
 
 	server := ap.serversManager.GetOrNew(port)
-	server.SetLicenseKey(licenseKey)
-	server.SetServerIP(serverIP)
-	server.UpdateConfiguration(config)
-	server.SetPythonAddr(addr)
+	server.Update(func(state *manager.ServerState) {
+		state.LicenseKey = licenseKey
+		state.ServerIP = serverIP
+		state.Configuration = manager.NewServerConfigurationFromMap(config)
+		state.PythonAddr = addr
+	})
 }
 
 func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
@@ -188,8 +190,10 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 	}
 
 	server := ap.serversManager.GetOrNew(port)
-	server.SetPlayers(players)
-	server.SetPythonAddr(addr)
+	server.Update(func(state *manager.ServerState) {
+		state.Players = players
+		state.PythonAddr = addr
+	})
 }
 
 func (ap *AuthProxy) handleAuth(ctx context.Context, data string, addr *net.UDPAddr) {
@@ -225,7 +229,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 		return
 	}
 
-	if server.GetLicenseKey() == "" {
+	state := server.GetState()
+	if state.LicenseKey == "" {
 		slog.Warn("Denied a player: server not ready", "keyhash", clientResponse[:32])
 		ap.sendNotOkay(request, addr)
 		return
@@ -254,8 +259,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 		KeyHash:         keyHash,
 		ClientToken:     clientToken,
 		ValidationToken: validationToken,
-		Version:         server.GetVersion(),
-		Mod:             server.GetMod(),
+		Version:         state.Configuration.Version,
+		Mod:             state.Configuration.Mod,
 	}
 
 	customCheckCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -275,7 +280,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 		playerData := authResp.RawData
 		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
 			playerData,
-			server.GetConfiguration(),
+			state.Configuration.ToMap(),
 			customCheckOkay,
 		)
 
@@ -311,7 +316,8 @@ func (ap *AuthProxy) sendNotOkay(request map[string]string, addr *net.UDPAddr) {
 }
 
 func (ap *AuthProxy) sendJoinDeniedReport(data map[string]interface{}, server *manager.Server, reason string) {
-	pythonAddr := server.GetPythonAddr()
+	state := server.GetState()
+	pythonAddr := state.PythonAddr
 	if pythonAddr == nil {
 		return
 	}

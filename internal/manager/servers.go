@@ -123,9 +123,13 @@ func (sm *ServersManager) getActiveServers() []*Server {
 	active := make([]*Server, 0)
 	
 	for _, server := range sm.servers {
-		gamePort := server.GetGamePort()
+		state := server.GetState()
+		gamePort := state.Properties.HostPort
+		if gamePort == "" {
+			gamePort = "Unknown game port"
+		}
 		if server.GetLastKeepAlive().After(cutoff) &&
-			server.GetLicenseKey() != "" &&
+			state.LicenseKey != "" &&
 			server.IsReady() &&
 			gamePort != "" &&
 			gamePort != "Unknown game port" {
@@ -137,13 +141,14 @@ func (sm *ServersManager) getActiveServers() []*Server {
 }
 
 func (sm *ServersManager) updateServer(ctx context.Context, server *Server) error {
+	state := server.GetState()
 	req := &api.ServerInfoRequest{
-		ServerIP:   server.GetServerIP(),
+		ServerIP:   state.ServerIP,
 		QueryPort:  server.GetPort(),
-		Properties: server.GetProperties(),
-		Config:     server.GetConfiguration(),
-		Players:    server.GetPlayers(),
+		Properties: state.Properties.ToMap(),
+		Config:     state.Configuration.ToMap(),
+		Players:    state.Players,
 	}
 	
-	return sm.apiClient.UpdateServerInfo(ctx, server.GetLicenseKey(), req)
+	return sm.apiClient.UpdateServerInfo(ctx, state.LicenseKey, req)
 }
