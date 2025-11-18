@@ -3,6 +3,8 @@ package manager
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/emilekm/go-prserverproxy/internal/api"
 )
 
 type Player struct {
@@ -17,25 +19,16 @@ type Player struct {
 	RawData                  map[string]any `json:"-"`
 }
 
-func NewPlayer(data map[string]any, whitelisted bool) *Player {
+func NewPlayer(data *api.AuthResponse, whitelisted bool) *Player {
 	p := &Player{
 		Known:       true,
 		Whitelisted: whitelisted,
 		DataTime:    time.Now(),
-		RawData:     data,
-	}
-
-	if keyHash, ok := data["keyHash"].(string); ok {
-		p.KeyHash = keyHash
-	}
-	if name, ok := data["name"].(string); ok {
-		p.Name = name
-	}
-	if trustLevel, ok := data["trustLevel"].(float64); ok {
-		p.TrustLevel = int(trustLevel)
-	}
-	if vacBanned, ok := data["vacBanned"].(bool); ok {
-		p.VACBanned = vacBanned
+		KeyHash:     data.KeyHash,
+		Name:        data.Name,
+		TrustLevel:  data.TrustLevel,
+		VACBanned:   data.VACBanned,
+		RawData:     data.RawData,
 	}
 
 	return p

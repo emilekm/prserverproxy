@@ -277,9 +277,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 	authResp, err := ap.apiClient.ValidateSession(ctx, authReq)
 
 	if err == nil {
-		playerData := authResp.RawData
 		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
-			playerData,
+			authResp,
 			state.Configuration,
 			customCheckOkay,
 		)
@@ -288,7 +287,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 			ap.sendOkay(request, addr)
 		} else {
 			ap.sendNotOkay(request, addr)
-			ap.sendJoinDeniedReport(playerData, server, reason)
+			ap.sendJoinDeniedReport(authResp.RawData, server, reason)
 		}
 		return
 	}

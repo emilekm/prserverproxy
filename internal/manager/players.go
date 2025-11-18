@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/emilekm/go-prserverproxy/internal/api"
 )
 
 const (
@@ -112,13 +114,13 @@ func (pm *PlayerManager) IsNameWhitelisted(name string) bool {
 	return exists
 }
 
-func (pm *PlayerManager) IsWhitelisted(data map[string]any) bool {
-	if keyHash, ok := data["keyHash"].(string); ok {
+func (pm *PlayerManager) IsWhitelisted(keyHash, name string) bool {
+	if keyHash != "" {
 		if pm.IsHashWhitelisted(keyHash) {
 			return true
 		}
 	}
-	if name, ok := data["name"].(string); ok {
+	if name != "" {
 		if pm.IsNameWhitelisted(name) {
 			return true
 		}
@@ -162,12 +164,13 @@ func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
 	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConfig *ServerConfiguration, customCheckOkay bool) (bool, string) {
-	isWhitelisted := pm.IsWhitelisted(data)
+func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverConfig *ServerConfiguration, customCheckOkay bool) (bool, string) {
+	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
+
+	player := NewPlayer(playerData, isWhitelisted)
 
 	pm.mu.Lock()
-	keyHash, _ := data["keyHash"].(string)
-	pm.knownPlayers[keyHash] = NewPlayer(data, isWhitelisted)
+	pm.knownPlayers[playerData.KeyHash] = player
 	pm.mu.Unlock()
 
 	if isWhitelisted {
@@ -178,20 +181,12 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConf
 		return false, "Custom checks failed"
 	}
 
-	vacBanned, _ := data["vacBanned"].(bool)
-	if vacBanned && !serverConfig.AllowVACBanned {
+	if player.VACBanned && !serverConfig.AllowVACBanned {
 		return false, "Vac Banned"
 	}
 
-	trustLevel := 0
-	if val, ok := data["trustLevel"].(float64); ok {
-		trustLevel = int(val)
-	} else if val, ok := data["trustLevel"].(int); ok {
-		trustLevel = val
-	}
-
-	if trustLevel < serverConfig.MinimumTrust {
-		return false, fmt.Sprintf("Low trust. has: %d, required %d", trustLevel, serverConfig.MinimumTrust)
+	if player.TrustLevel < serverConfig.MinimumTrust {
+		return false, fmt.Sprintf("Low trust. has: %d, required %d", player.TrustLevel, serverConfig.MinimumTrust)
 	}
 
 	return true, ""
@@ -222,4 +217,3 @@ func (pm *PlayerManager) cleanupOldPlayers() {
 		}
 	}
 }
-
