@@ -3,7 +3,7 @@ package serverlist
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 
 	"github.com/yourusername/bf2proxy/internal/manager"
@@ -42,7 +42,7 @@ func (slp *ServerListProxy) Listen(ctx context.Context, port int) error {
 	slp.conn = conn
 	defer conn.Close()
 
-	log.Printf("ServerList Proxy bound to %s:%d", slp.localIP, port)
+	slog.Info("ServerList Proxy bound", "ip", slp.localIP, "port", port)
 
 	buf := make([]byte, 4096)
 	for {
@@ -88,7 +88,7 @@ func (slp *ServerListProxy) handlePacket(data []byte, addr *net.UDPAddr) {
 	case 0x03:
 		properties, err := protocol.ParseServerInfo(data[5:])
 		if err != nil {
-			log.Printf("Error parsing server info: %v", err)
+			slog.Error("Error parsing server info", "error", err)
 			return
 		}
 		server.ParseInfo(data, properties)

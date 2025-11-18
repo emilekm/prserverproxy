@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net"
 	"time"
 
@@ -55,7 +55,7 @@ func NewBF2MasterServer(bindAddr string, packetFilter *net.IPNet) *BF2MasterServ
 }
 
 func (s *BF2MasterServer) Start(ctx context.Context) error {
-	log.Printf("Starting BF2 master server bound to %s with subnet %s", s.bindAddr, s.packetFilter)
+	slog.Info("Starting BF2 master server", "bind_addr", s.bindAddr, "subnet", s.packetFilter)
 
 	g, ctx := errgroup.WithContext(ctx)
 

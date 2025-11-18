@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"regexp"
 	"strconv"
@@ -60,7 +60,7 @@ func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
 	ap.conn = conn
 	defer conn.Close()
 
-	log.Printf("Auth Proxy bound to %s:%d", ap.localIP, port)
+	slog.Info("Auth Proxy bound", "ip", ap.localIP, "port", port)
 
 	go ap.cleanupRecentRequests(ctx)
 
@@ -90,7 +90,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 		hash := dataStr[14:]
 		playerData, err := ap.playerManager.GetPlayerData(hash)
 		if err != nil {
-			log.Printf("Error getting player data: %v", err)
+			slog.Error("Error getting player data", "error", err)
 			return
 		}
 		ap.conn.WriteToUDP(playerData, addr)
@@ -100,7 +100,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 	if len(dataStr) >= 15 && dataStr[:15] == "\\addwhitelist\\\\" {
 		hash := dataStr[15:]
 		if err := ap.playerManager.AddToWhitelist(hash); err != nil {
-			log.Printf("Error adding to whitelist: %v", err)
+			slog.Error("Error adding to whitelist", "error", err)
 		}
 		return
 	}
@@ -130,19 +130,19 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 		return
 	}
 
-	log.Printf("Unknown auth message: %s", dataStr)
+	slog.Warn("Unknown auth message", "message", dataStr)
 }
 
 func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 	parts := splitByBackslash(data)
 	if len(parts) < 4 {
-		log.Printf("Invalid configuration packet")
+		slog.Warn("Invalid configuration packet")
 		return
 	}
 
 	port, err := strconv.Atoi(parts[0])
 	if err != nil {
-		log.Printf("Invalid port in configuration: %v", err)
+		slog.Error("Invalid port in configuration", "error", err)
 		return
 	}
 
@@ -151,13 +151,13 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 	configJSON := parts[3]
 
 	if licenseKey == "" {
-		log.Printf("Error reading license key for server with queryport %d", port)
+		slog.Error("Error reading license key for server", "queryport", port)
 		return
 	}
 
 	var config map[string]interface{}
 	if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
-		log.Printf("Error parsing configuration JSON: %v", err)
+		slog.Error("Error parsing configuration JSON", "error", err)
 		return
 	}
 
@@ -171,19 +171,19 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 	parts := splitByBackslash(data)
 	if len(parts) < 2 {
-		log.Printf("Invalid playerlist packet")
+		slog.Warn("Invalid playerlist packet")
 		return
 	}
 
 	port, err := strconv.Atoi(parts[0])
 	if err != nil {
-		log.Printf("Invalid port in playerlist: %v", err)
+		slog.Error("Invalid port in playerlist", "error", err)
 		return
 	}
 
 	var players []interface{}
 	if err := json.Unmarshal([]byte(parts[1]), &players); err != nil {
-		log.Printf("Error parsing players JSON: %v", err)
+		slog.Error("Error parsing players JSON", "error", err)
 		return
 	}
 
@@ -197,7 +197,7 @@ func (ap *AuthProxy) handleAuth(ctx context.Context, data string, addr *net.UDPA
 	matches := re.FindStringSubmatch(data)
 
 	if matches == nil {
-		log.Printf("WARNING: could not parse auth request: %s", data)
+		slog.Warn("Could not parse auth request", "data", data)
 		return
 	}
 
@@ -220,13 +220,13 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 	responseRegex := regexp.MustCompile(`^[0-9a-f]{72}$`)
 	
 	if !responseRegex.MatchString(clientResponse) {
-		log.Printf("Client response is not in protocol! %s", clientResponse)
+		slog.Error("Client response is not in protocol", "response", clientResponse)
 		ap.sendNotOkay(request, addr)
 		return
 	}
 
 	if server.GetLicenseKey() == "" {
-		log.Printf("Denied a player (%s): server not ready", clientResponse[:32])
+		slog.Warn("Denied a player: server not ready", "keyhash", clientResponse[:32])
 		ap.sendNotOkay(request, addr)
 		return
 	}
@@ -290,12 +290,12 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 
 	if !customCheckOkay {
 		ap.sendNotOkay(request, addr)
-		log.Printf("Server Error, but IP/Hash are custom blocked. Join denied. Request: %v", request)
+		slog.Warn("Server Error, but IP/Hash are custom blocked. Join denied.", "request", request)
 		return
 	}
 
 	ap.playerManager.AddPlayerMSError(keyHash)
-	log.Printf("Error connecting to masterserver. Join not denied. Error: %v", err)
+	slog.Error("Error connecting to masterserver. Join not denied.", "error", err)
 }
 
 func (ap *AuthProxy) sendOkay(request map[string]string, addr *net.UDPAddr) {
@@ -319,7 +319,7 @@ func (ap *AuthProxy) sendJoinDeniedReport(data map[string]interface{}, server *m
 	data["denyReason"] = reason
 	jsonData, err := json.Marshal(data)
 	if err != nil {
-		log.Printf("Error marshaling denied data: %v", err)
+		slog.Error("Error marshaling denied data", "error", err)
 		return
 	}
 

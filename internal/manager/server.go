@@ -1,8 +1,10 @@
 package manager
 
 import (
+	"fmt"
 	"maps"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -194,7 +196,7 @@ func (s *Server) String() string {
 	name := s.GetServerName()
 	gamePort := s.GetGamePort()
 
-	str := name + " (Game: " + gamePort + ", Query: " + string(rune(s.port)) + ") | "
+	str := fmt.Sprintf("%s (Game: %s, Query: %d) | ", name, gamePort, s.port)
 
 	if s.licenseKey == "" {
 		str += "Waiting for server configs..."

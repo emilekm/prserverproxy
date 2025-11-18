@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -198,7 +199,7 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]interface{}, se
 	}
 
 	if trustLevel < required {
-		return false, "Low trust. has: " + string(rune(trustLevel)) + ", required " + string(rune(required))
+		return false, fmt.Sprintf("Low trust. has: %d, required %d", trustLevel, required)
 	}
 
 	return true, ""

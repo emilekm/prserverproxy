@@ -4,7 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -20,12 +20,13 @@ func main() {
 
 	logFile, err := os.OpenFile("proxylog.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
-		log.Fatalf("Failed to open log file: %v", err)
+		slog.Error("Failed to open log file", "error", err)
+		os.Exit(1)
 	}
 	defer logFile.Close()
 
-	log.SetOutput(os.Stdout)
-	log.SetFlags(log.Ldate | log.Ltime)
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 
 	filterNet := *packetFilter
 	if filterNet == "" {
@@ -34,16 +35,19 @@ func main() {
 
 	_, ipNet, err := net.ParseCIDR(filterNet)
 	if err != nil {
-		log.Fatalf("Invalid packet filter: %v", err)
+		slog.Error("Invalid packet filter", "error", err)
+		os.Exit(1)
 	}
 
 	bindIP := net.ParseIP(*bindTo)
 	if bindIP == nil {
-		log.Fatalf("Invalid bind address: %s", *bindTo)
+		slog.Error("Invalid bind address", "address", *bindTo)
+		os.Exit(1)
 	}
 
 	if !ipNet.Contains(bindIP) {
-		log.Fatalf("Bad bind/filter configuration: bind address %s not in filter %s", *bindTo, filterNet)
+		slog.Error("Bad bind/filter configuration", "bind_address", *bindTo, "filter", filterNet)
+		os.Exit(1)
 	}
 
 	srv := server.NewBF2MasterServer(*bindTo, ipNet)
@@ -56,8 +60,8 @@ func main() {
 
 	go func() {
 		sig := <-sigChan
-		log.Printf("Received signal: %v", sig)
-		log.Println("Shutting down...")
+		slog.Info("Received signal", "signal", sig)
+		slog.Info("Shutting down...")
 		cancel()
 	}()
 
@@ -66,5 +70,5 @@ func main() {
 		os.Exit(1)
 	}
 
-	log.Println("Shutdown complete")
+	slog.Info("Shutdown complete")
 }

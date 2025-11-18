@@ -3,7 +3,7 @@ package manager
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -107,7 +107,7 @@ func (sm *ServersManager) updateMasterServers(ctx context.Context) {
 			defer func() { <-sem }()
 			
 			if err := sm.updateServer(ctx, s); err != nil {
-				log.Printf("Failed to update server %d: %v", s.GetPort(), err)
+				slog.Error("Failed to update server", "port", s.GetPort(), "error", err)
 			}
 		}(srv)
 	}
@@ -123,10 +123,12 @@ func (sm *ServersManager) getActiveServers() []*Server {
 	active := make([]*Server, 0)
 	
 	for _, server := range sm.servers {
+		gamePort := server.GetGamePort()
 		if server.GetLastKeepAlive().After(cutoff) &&
 			server.GetLicenseKey() != "" &&
 			server.IsReady() &&
-			server.GetGamePort() != "" {
+			gamePort != "" &&
+			gamePort != "Unknown game port" {
 			active = append(active, server)
 		}
 	}
