@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yourusername/bf2proxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/api"
 )
 
 type ServersManager struct {

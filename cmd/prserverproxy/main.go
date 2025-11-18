@@ -10,7 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/yourusername/bf2proxy/internal/server"
+	"github.com/emilekm/go-prserverproxy/internal/server"
 )
 
 func main() {

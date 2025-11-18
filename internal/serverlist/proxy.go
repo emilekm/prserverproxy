@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net"
 
-	"github.com/yourusername/bf2proxy/internal/manager"
-	"github.com/yourusername/bf2proxy/internal/protocol"
+	"github.com/emilekm/go-prserverproxy/internal/manager"
+	"github.com/emilekm/go-prserverproxy/internal/protocol"
 )
 
 type ServerListProxy struct {

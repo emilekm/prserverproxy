@@ -1,4 +1,4 @@
-module github.com/yourusername/bf2proxy
+module github.com/emilekm/go-prserverproxy
 
 go 1.25.4
 

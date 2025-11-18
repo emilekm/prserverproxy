@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yourusername/bf2proxy/internal/api"
-	"github.com/yourusername/bf2proxy/internal/checks"
-	"github.com/yourusername/bf2proxy/internal/manager"
-	"github.com/yourusername/bf2proxy/internal/protocol"
+	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/checks"
+	"github.com/emilekm/go-prserverproxy/internal/manager"
+	"github.com/emilekm/go-prserverproxy/internal/protocol"
 )
 
 type AuthProxy struct {

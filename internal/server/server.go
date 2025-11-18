@@ -8,10 +8,10 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/yourusername/bf2proxy/internal/api"
-	"github.com/yourusername/bf2proxy/internal/auth"
-	"github.com/yourusername/bf2proxy/internal/manager"
-	"github.com/yourusername/bf2proxy/internal/serverlist"
+	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/auth"
+	"github.com/emilekm/go-prserverproxy/internal/manager"
+	"github.com/emilekm/go-prserverproxy/internal/serverlist"
 )
 
 type BF2MasterServer struct {
