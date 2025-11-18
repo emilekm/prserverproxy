@@ -15,13 +15,13 @@ import (
 )
 
 type BF2MasterServer struct {
-	bindAddr       string
-	packetFilter   *net.IPNet
-	authProxy      *auth.AuthProxy
+	bindAddr        string
+	packetFilter    *net.IPNet
+	authProxy       *auth.AuthProxy
 	serverListProxy *serverlist.ServerListProxy
-	serversManager *manager.ServersManager
-	playerManager  *manager.PlayerManager
-	apiClient      *api.Client
+	serversManager  *manager.ServersManager
+	playerManager   *manager.PlayerManager
+	apiClient       *api.Client
 }
 
 func NewBF2MasterServer(bindAddr string, packetFilter *net.IPNet) *BF2MasterServer {

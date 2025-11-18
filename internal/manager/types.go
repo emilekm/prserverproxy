@@ -1,6 +1,9 @@
 package manager
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"maps"
+)
 
 type ServerConfiguration struct {
 	AllowVACBanned bool   `json:"ec_allowVacBanned"`
@@ -62,9 +65,7 @@ func (c *ServerConfiguration) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 
-	for k, v := range c.Extra {
-		baseMap[k] = v
-	}
+	maps.Copy(baseMap, c.Extra)
 
 	return json.Marshal(baseMap)
 }
@@ -77,40 +78,40 @@ func (c *ServerConfiguration) ToMap() map[string]any {
 }
 
 type ServerProperties struct {
-	Hostname           string `json:"hostname"`
-	HostPort           string `json:"hostport"`
-	GameName           string `json:"gamename"`
-	GameVer            string `json:"gamever"`
-	MapName            string `json:"mapname"`
-	GameType           string `json:"gametype"`
-	GameVariant        string `json:"gamevariant"`
-	NumPlayers         string `json:"numplayers"`
-	MaxPlayers         string `json:"maxplayers"`
-	GameMode           string `json:"gamemode"`
-	Password           string `json:"password"`
-	TimeLimit          string `json:"timelimit"`
-	RoundsPerMap       string `json:"roundspermap"`
-	BF2Dedicated       string `json:"bf2_dedicated"`
-	BF2Ranked          string `json:"bf2_ranked"`
-	BF2Anticheat       string `json:"bf2_anticheat"`
-	BF2OS              string `json:"bf2_os"`
-	BF2Autorec         string `json:"bf2_autorec"`
-	BF2D1              string `json:"bf2_d1"`
-	BF2D2              string `json:"bf2_d2"`
-	BF2Interest        string `json:"bf2_interest"`
-	BF2Pure            string `json:"bf2_pure"`
-	BF2MapSize         string `json:"bf2_mapsize"`
-	BF2GlobalUnlocks   string `json:"bf2_globalunlocks"`
-	BF2FPS             string `json:"bf2_fps"`
-	BF2Plasma          string `json:"bf2_plasma"`
-	BF2ReservedSlots   string `json:"bf2_reservedslots"`
-	BF2TeamRatio       string `json:"bf2_teamratio"`
-	BF2TeamDiff        string `json:"bf2_teamdiff"`
-	BF2Bots            string `json:"bf2_bots"`
-	BF2CoopBotRatio    string `json:"bf2_coopbotratio"`
-	BF2CoopBotCount    string `json:"bf2_coopbotcount"`
-	BF2CoopBotDiff     string `json:"bf2_coopbotdiff"`
-	Extra              map[string]string
+	Hostname         string `json:"hostname"`
+	HostPort         string `json:"hostport"`
+	GameName         string `json:"gamename"`
+	GameVer          string `json:"gamever"`
+	MapName          string `json:"mapname"`
+	GameType         string `json:"gametype"`
+	GameVariant      string `json:"gamevariant"`
+	NumPlayers       string `json:"numplayers"`
+	MaxPlayers       string `json:"maxplayers"`
+	GameMode         string `json:"gamemode"`
+	Password         string `json:"password"`
+	TimeLimit        string `json:"timelimit"`
+	RoundsPerMap     string `json:"roundspermap"`
+	BF2Dedicated     string `json:"bf2_dedicated"`
+	BF2Ranked        string `json:"bf2_ranked"`
+	BF2Anticheat     string `json:"bf2_anticheat"`
+	BF2OS            string `json:"bf2_os"`
+	BF2Autorec       string `json:"bf2_autorec"`
+	BF2D1            string `json:"bf2_d1"`
+	BF2D2            string `json:"bf2_d2"`
+	BF2Interest      string `json:"bf2_interest"`
+	BF2Pure          string `json:"bf2_pure"`
+	BF2MapSize       string `json:"bf2_mapsize"`
+	BF2GlobalUnlocks string `json:"bf2_globalunlocks"`
+	BF2FPS           string `json:"bf2_fps"`
+	BF2Plasma        string `json:"bf2_plasma"`
+	BF2ReservedSlots string `json:"bf2_reservedslots"`
+	BF2TeamRatio     string `json:"bf2_teamratio"`
+	BF2TeamDiff      string `json:"bf2_teamdiff"`
+	BF2Bots          string `json:"bf2_bots"`
+	BF2CoopBotRatio  string `json:"bf2_coopbotratio"`
+	BF2CoopBotCount  string `json:"bf2_coopbotcount"`
+	BF2CoopBotDiff   string `json:"bf2_coopbotdiff"`
+	Extra            map[string]string
 }
 
 func (p *ServerProperties) UnmarshalJSON(data []byte) error {

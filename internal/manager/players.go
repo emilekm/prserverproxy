@@ -77,7 +77,7 @@ func (pm *PlayerManager) loadWhitelistNames(filename string) error {
 
 func (pm *PlayerManager) AddToWhitelist(hash string) error {
 	hash = strings.ToLower(strings.TrimSpace(hash))
-	
+
 	pm.mu.Lock()
 	if pm.whitelist[hash] {
 		pm.mu.Unlock()
@@ -108,7 +108,7 @@ func (pm *PlayerManager) IsNameWhitelisted(name string) bool {
 	return pm.whitelistNames[strings.ToLower(name)]
 }
 
-func (pm *PlayerManager) IsWhitelisted(data map[string]interface{}) bool {
+func (pm *PlayerManager) IsWhitelisted(data map[string]any) bool {
 	if keyHash, ok := data["keyHash"].(string); ok {
 		if pm.IsHashWhitelisted(keyHash) {
 			return true
@@ -128,7 +128,7 @@ func (pm *PlayerManager) GetPlayerData(hash string) ([]byte, error) {
 	pm.mu.RUnlock()
 
 	if !exists {
-		data := map[string]interface{}{
+		data := map[string]any{
 			"keyHash": hash,
 			"known":   false,
 		}
@@ -158,9 +158,9 @@ func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
 	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]interface{}, serverConfig map[string]interface{}, customCheckOkay bool) (bool, string) {
+func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConfig map[string]any, customCheckOkay bool) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(data)
-	
+
 	pm.mu.Lock()
 	keyHash, _ := data["keyHash"].(string)
 	pm.knownPlayers[keyHash] = NewPlayer(data, isWhitelisted)

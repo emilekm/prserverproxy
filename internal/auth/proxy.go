@@ -155,7 +155,7 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 		return
 	}
 
-	var config map[string]interface{}
+	var config map[string]any
 	if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
 		slog.Error("Error parsing configuration JSON", "error", err)
 		return
@@ -183,7 +183,7 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 		return
 	}
 
-	var players []interface{}
+	var players []any
 	if err := json.Unmarshal([]byte(parts[1]), &players); err != nil {
 		slog.Error("Error parsing players JSON", "error", err)
 		return
@@ -219,10 +219,10 @@ func (ap *AuthProxy) handleAuth(ctx context.Context, data string, addr *net.UDPA
 func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]string, addr *net.UDPAddr) {
 	gamespyPort := addr.Port
 	server := ap.serversManager.GetOrNew(gamespyPort)
-	
+
 	clientResponse := request["resp"]
 	responseRegex := regexp.MustCompile(`^[0-9a-f]{72}$`)
-	
+
 	if !responseRegex.MatchString(clientResponse) {
 		slog.Error("Client response is not in protocol", "response", clientResponse)
 		ap.sendNotOkay(request, addr)
@@ -275,7 +275,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 	customCheckOkay := ipCheckOK && hashCheckOK && checkErr == nil
 
 	authResp, err := ap.apiClient.ValidateSession(ctx, authReq)
-	
+
 	if err == nil {
 		playerData := authResp.RawData
 		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
@@ -315,7 +315,7 @@ func (ap *AuthProxy) sendNotOkay(request map[string]string, addr *net.UDPAddr) {
 	ap.conn.WriteToUDP(encoded, addr)
 }
 
-func (ap *AuthProxy) sendJoinDeniedReport(data map[string]interface{}, server *manager.Server, reason string) {
+func (ap *AuthProxy) sendJoinDeniedReport(data map[string]any, server *manager.Server, reason string) {
 	state := server.GetState()
 	pythonAddr := state.PythonAddr
 	if pythonAddr == nil {
@@ -381,7 +381,7 @@ func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
 func splitByBackslash(s string) []string {
 	result := []string{}
 	current := ""
-	
+
 	for _, char := range s {
 		if char == '\\' {
 			result = append(result, current)
@@ -390,10 +390,10 @@ func splitByBackslash(s string) []string {
 			current += string(char)
 		}
 	}
-	
+
 	if current != "" {
 		result = append(result, current)
 	}
-	
+
 	return result
 }

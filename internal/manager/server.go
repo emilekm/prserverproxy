@@ -93,7 +93,7 @@ func (s *Server) KeepAlive() {
 	s.lastKeepAlive = time.Now()
 }
 
-func (s *Server) ParseInfo(data []byte, properties map[string]string) {
+func (s *Server) ParseInfo(properties map[string]string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

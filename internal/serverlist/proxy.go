@@ -91,6 +91,6 @@ func (slp *ServerListProxy) handlePacket(data []byte, addr *net.UDPAddr) {
 			slog.Error("Error parsing server info", "error", err)
 			return
 		}
-		server.ParseInfo(data, properties)
+		server.ParseInfo(properties)
 	}
 }
