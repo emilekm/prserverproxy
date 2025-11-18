@@ -11,20 +11,22 @@ import (
 	"time"
 )
 
+const (
+	playerCacheTimeout = 120 * time.Second
+)
+
 type PlayerManager struct {
 	mu             sync.RWMutex
 	knownPlayers   map[string]*Player
-	whitelist      map[string]bool
-	whitelistNames map[string]bool
-	stopCh         chan struct{}
+	whitelist      map[string]struct{}
+	whitelistNames map[string]struct{}
 }
 
 func NewPlayerManager() *PlayerManager {
 	pm := &PlayerManager{
 		knownPlayers:   make(map[string]*Player),
-		whitelist:      make(map[string]bool),
-		whitelistNames: make(map[string]bool),
-		stopCh:         make(chan struct{}),
+		whitelist:      make(map[string]struct{}),
+		whitelistNames: make(map[string]struct{}),
 	}
 
 	pm.loadWhitelist("whitelist.txt")
@@ -47,7 +49,7 @@ func (pm *PlayerManager) loadWhitelist(filename string) error {
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line != "" {
-			pm.whitelist[strings.ToLower(line)] = true
+			pm.whitelist[strings.ToLower(line)] = struct{}{}
 		}
 	}
 
@@ -68,7 +70,7 @@ func (pm *PlayerManager) loadWhitelistNames(filename string) error {
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line != "" {
-			pm.whitelistNames[strings.ToLower(line)] = true
+			pm.whitelistNames[strings.ToLower(line)] = struct{}{}
 		}
 	}
 
@@ -79,11 +81,11 @@ func (pm *PlayerManager) AddToWhitelist(hash string) error {
 	hash = strings.ToLower(strings.TrimSpace(hash))
 
 	pm.mu.Lock()
-	if pm.whitelist[hash] {
+	if _, exists := pm.whitelist[hash]; exists {
 		pm.mu.Unlock()
 		return nil
 	}
-	pm.whitelist[hash] = true
+	pm.whitelist[hash] = struct{}{}
 	pm.mu.Unlock()
 
 	file, err := os.OpenFile("whitelist.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -99,13 +101,15 @@ func (pm *PlayerManager) AddToWhitelist(hash string) error {
 func (pm *PlayerManager) IsHashWhitelisted(hash string) bool {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
-	return pm.whitelist[strings.ToLower(hash)]
+	_, exists := pm.whitelist[strings.ToLower(hash)]
+	return exists
 }
 
 func (pm *PlayerManager) IsNameWhitelisted(name string) bool {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
-	return pm.whitelistNames[strings.ToLower(name)]
+	_, exists := pm.whitelistNames[strings.ToLower(name)]
+	return exists
 }
 
 func (pm *PlayerManager) IsWhitelisted(data map[string]any) bool {
@@ -158,7 +162,7 @@ func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
 	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConfig map[string]any, customCheckOkay bool) (bool, string) {
+func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConfig *ServerConfiguration, customCheckOkay bool) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(data)
 
 	pm.mu.Lock()
@@ -175,20 +179,8 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConf
 	}
 
 	vacBanned, _ := data["vacBanned"].(bool)
-	allowVacBanned := true
-	if val, ok := serverConfig["ec_allowVacBanned"].(bool); ok {
-		allowVacBanned = val
-	}
-
-	if vacBanned && !allowVacBanned {
+	if vacBanned && !serverConfig.AllowVACBanned {
 		return false, "Vac Banned"
-	}
-
-	required := 999
-	if val, ok := serverConfig["ec_minimumTrust"].(float64); ok {
-		required = int(val)
-	} else if val, ok := serverConfig["ec_minimumTrust"].(int); ok {
-		required = val
 	}
 
 	trustLevel := 0
@@ -198,8 +190,8 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(data map[string]any, serverConf
 		trustLevel = val
 	}
 
-	if trustLevel < required {
-		return false, fmt.Sprintf("Low trust. has: %d, required %d", trustLevel, required)
+	if trustLevel < serverConfig.MinimumTrust {
+		return false, fmt.Sprintf("Low trust. has: %d, required %d", trustLevel, serverConfig.MinimumTrust)
 	}
 
 	return true, ""
@@ -223,7 +215,7 @@ func (pm *PlayerManager) cleanupOldPlayers() {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 
-	cutoff := time.Now().Add(-120 * time.Second)
+	cutoff := time.Now().Add(-playerCacheTimeout)
 	for hash, player := range pm.knownPlayers {
 		if player.DataTime.Before(cutoff) {
 			delete(pm.knownPlayers, hash)
@@ -231,6 +223,3 @@ func (pm *PlayerManager) cleanupOldPlayers() {
 	}
 }
 
-func (pm *PlayerManager) Stop() {
-	close(pm.stopCh)
-}

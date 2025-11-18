@@ -8,6 +8,7 @@ import (
 	"net"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,6 +16,10 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/checks"
 	"github.com/emilekm/go-prserverproxy/internal/manager"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
+)
+
+const (
+	recentRequestTimeout = 30 * time.Second
 )
 
 type AuthProxy struct {
@@ -86,7 +91,7 @@ func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
 func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UDPAddr) {
 	dataStr := string(data)
 
-	if len(dataStr) >= 14 && dataStr[:14] == "\\playerdata\\\\" {
+	if strings.HasPrefix(dataStr, "\\playerdata\\\\") {
 		hash := dataStr[14:]
 		playerData, err := ap.playerManager.GetPlayerData(hash)
 		if err != nil {
@@ -97,7 +102,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 		return
 	}
 
-	if len(dataStr) >= 15 && dataStr[:15] == "\\addwhitelist\\\\" {
+	if strings.HasPrefix(dataStr, "\\addwhitelist\\\\") {
 		hash := dataStr[15:]
 		if err := ap.playerManager.AddToWhitelist(hash); err != nil {
 			slog.Error("Error adding to whitelist", "error", err)
@@ -105,28 +110,28 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 		return
 	}
 
-	if len(dataStr) >= 17 && dataStr[:17] == "\\configuration\\\\" {
+	if strings.HasPrefix(dataStr, "\\configuration\\\\") {
 		ap.handleConfiguration(dataStr[17:], addr)
 		return
 	}
 
-	if len(dataStr) >= 14 && dataStr[:14] == "\\playerlist\\\\" {
+	if strings.HasPrefix(dataStr, "\\playerlist\\\\") {
 		ap.handlePlayerList(dataStr[14:], addr)
 		return
 	}
 
 	decoded := protocol.XorGameSpyString(dataStr)
 
-	if len(decoded) >= 7 && decoded[:7] == "\\auth\\\\" {
+	if strings.HasPrefix(decoded, "\\auth\\\\") {
 		ap.handleAuth(ctx, decoded, addr)
 		return
 	}
 
-	if len(decoded) >= 6 && decoded[:6] == "\\disc\\" {
+	if strings.HasPrefix(decoded, "\\disc\\") {
 		return
 	}
 
-	if len(decoded) >= 4 && decoded[:4] == "\\ka\\" {
+	if strings.HasPrefix(decoded, "\\ka\\") {
 		return
 	}
 
@@ -134,7 +139,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 }
 
 func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
-	parts := splitByBackslash(data)
+	parts := strings.Split(data, "\\")
 	if len(parts) < 4 {
 		slog.Warn("Invalid configuration packet")
 		return
@@ -171,7 +176,7 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 }
 
 func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
-	parts := splitByBackslash(data)
+	parts := strings.Split(data, "\\")
 	if len(parts) < 2 {
 		slog.Warn("Invalid playerlist packet")
 		return
@@ -246,12 +251,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 	validationToken := clientResponse[40:72]
 
 	ipInt, _ := strconv.Atoi(request["ip"])
-	ipStr := fmt.Sprintf("%d.%d.%d.%d",
-		ipInt%256,
-		(ipInt>>8)%256,
-		(ipInt>>16)%256,
-		(ipInt>>24)%256,
-	)
+	ipStr := net.IPv4(byte(ipInt), byte(ipInt>>8), byte(ipInt>>16), byte(ipInt>>24)).String()
 
 	authReq := &api.AuthRequest{
 		IP:              request["ip"],
@@ -280,7 +280,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 		playerData := authResp.RawData
 		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
 			playerData,
-			state.Configuration.ToMap(),
+			state.Configuration,
 			customCheckOkay,
 		)
 
@@ -348,11 +348,15 @@ func (ap *AuthProxy) addRecentRequest(response string) {
 	ap.recentRequests[response] = time.Now()
 
 	if len(ap.recentRequests) > ap.maxRecentRequests*2 {
-		cutoff := time.Now().Add(-30 * time.Second)
-		for key, timestamp := range ap.recentRequests {
-			if timestamp.Before(cutoff) {
-				delete(ap.recentRequests, key)
-			}
+		ap.cleanupExpiredRequests()
+	}
+}
+
+func (ap *AuthProxy) cleanupExpiredRequests() {
+	cutoff := time.Now().Add(-recentRequestTimeout)
+	for key, timestamp := range ap.recentRequests {
+		if timestamp.Before(cutoff) {
+			delete(ap.recentRequests, key)
 		}
 	}
 }
@@ -367,33 +371,8 @@ func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
 			return
 		case <-ticker.C:
 			ap.recentRequestsMu.Lock()
-			cutoff := time.Now().Add(-30 * time.Second)
-			for key, timestamp := range ap.recentRequests {
-				if timestamp.Before(cutoff) {
-					delete(ap.recentRequests, key)
-				}
-			}
+			ap.cleanupExpiredRequests()
 			ap.recentRequestsMu.Unlock()
 		}
 	}
-}
-
-func splitByBackslash(s string) []string {
-	result := []string{}
-	current := ""
-
-	for _, char := range s {
-		if char == '\\' {
-			result = append(result, current)
-			current = ""
-		} else {
-			current += string(char)
-		}
-	}
-
-	if current != "" {
-		result = append(result, current)
-	}
-
-	return result
 }

@@ -2,12 +2,16 @@ package manager
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
+)
+
+const (
+	staleServerTimeout  = 300 * time.Second
+	activeServerTimeout = 80 * time.Second
 )
 
 type ServersManager struct {
@@ -61,7 +65,7 @@ func (sm *ServersManager) cleanupStaleServers() {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 
-	cutoff := time.Now().Add(-300 * time.Second)
+	cutoff := time.Now().Add(-staleServerTimeout)
 
 	for port, server := range sm.servers {
 		if server.GetLastKeepAlive().Before(cutoff) {
@@ -78,9 +82,8 @@ func (sm *ServersManager) printStatus() {
 		return
 	}
 
-	fmt.Printf("[%s]\n", time.Now().Format("2006-01-02 15:04:05"))
 	for _, server := range sm.servers {
-		fmt.Println(server.String())
+		slog.Info("Server status", "info", server.String())
 	}
 }
 
@@ -111,7 +114,7 @@ func (sm *ServersManager) getActiveServers() []*Server {
 	sm.mu.RLock()
 	defer sm.mu.RUnlock()
 
-	cutoff := time.Now().Add(-80 * time.Second)
+	cutoff := time.Now().Add(-activeServerTimeout)
 	active := make([]*Server, 0)
 
 	for _, server := range sm.servers {
