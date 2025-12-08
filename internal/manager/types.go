@@ -33,17 +33,17 @@ func (c *ServerConfiguration) UnmarshalJSON(data []byte) error {
 	}
 
 	c.Extra = make(map[string]any)
-	knownFields := map[string]bool{
-		"ec_allowVacBanned": true,
-		"ec_minimumTrust":   true,
-		"MumbleIPPort":      true,
-		"version":           true,
-		"mod":               true,
-		"countryFlag":       true,
+	knownFields := map[string]struct{}{
+		"ec_allowVacBanned": {},
+		"ec_minimumTrust":   {},
+		"MumbleIPPort":      {},
+		"version":           {},
+		"mod":               {},
+		"countryFlag":       {},
 	}
 
 	for k, v := range raw {
-		if !knownFields[k] {
+		if _, ok := knownFields[k]; !ok {
 			c.Extra[k] = v
 		}
 	}
@@ -132,21 +132,21 @@ func (p *ServerProperties) UnmarshalJSON(data []byte) error {
 	}
 
 	p.Extra = make(map[string]string)
-	knownFields := map[string]bool{
-		"hostname": true, "hostport": true, "gamename": true, "gamever": true,
-		"mapname": true, "gametype": true, "gamevariant": true, "numplayers": true,
-		"maxplayers": true, "gamemode": true, "password": true, "timelimit": true,
-		"roundspermap": true, "bf2_dedicated": true, "bf2_ranked": true,
-		"bf2_anticheat": true, "bf2_os": true, "bf2_autorec": true, "bf2_d1": true,
-		"bf2_d2": true, "bf2_interest": true, "bf2_pure": true, "bf2_mapsize": true,
-		"bf2_globalunlocks": true, "bf2_fps": true, "bf2_plasma": true,
-		"bf2_reservedslots": true, "bf2_teamratio": true, "bf2_teamdiff": true,
-		"bf2_bots": true, "bf2_coopbotratio": true, "bf2_coopbotcount": true,
-		"bf2_coopbotdiff": true,
+	knownFields := map[string]struct{}{
+		"hostname": {}, "hostport": {}, "gamename": {}, "gamever": {},
+		"mapname": {}, "gametype": {}, "gamevariant": {}, "numplayers": {},
+		"maxplayers": {}, "gamemode": {}, "password": {}, "timelimit": {},
+		"roundspermap": {}, "bf2_dedicated": {}, "bf2_ranked": {},
+		"bf2_anticheat": {}, "bf2_os": {}, "bf2_autorec": {}, "bf2_d1": {},
+		"bf2_d2": {}, "bf2_interest": {}, "bf2_pure": {}, "bf2_mapsize": {},
+		"bf2_globalunlocks": {}, "bf2_fps": {}, "bf2_plasma": {},
+		"bf2_reservedslots": {}, "bf2_teamratio": {}, "bf2_teamdiff": {},
+		"bf2_bots": {}, "bf2_coopbotratio": {}, "bf2_coopbotcount": {},
+		"bf2_coopbotdiff": {},
 	}
 
 	for k, v := range raw {
-		if !knownFields[k] {
+		if _, ok := knownFields[k]; !ok {
 			if str, ok := v.(string); ok {
 				p.Extra[k] = str
 			}

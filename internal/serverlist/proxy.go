@@ -64,13 +64,16 @@ func (slp *ServerListProxy) Listen(ctx context.Context, port int) error {
 }
 
 func (slp *ServerListProxy) handlePacket(data []byte, addr *net.UDPAddr) {
-	if !slp.packetFilter.Contains(net.ParseIP(addr.IP.String())) {
+	if !slp.packetFilter.Contains(addr.IP) {
 		return
 	}
 
 	if len(data) == 11 && string(data) == "\t\x00\x00\x00\x00battlefield2\x00" {
 		response := []byte("\xfe\xfd\x09\x00\x00\x00\x00")
-		slp.conn.WriteToUDP(response, addr)
+		_, err := slp.conn.WriteToUDP(response, addr)
+		if err != nil {
+			slog.Error("Error sending server list response", "error", err)
+		}
 		return
 	}
 
