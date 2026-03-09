@@ -99,21 +99,23 @@ func (sm *ServersManager) printStatus() {
 func (sm *ServersManager) updateMasterServers(ctx context.Context) {
 	servers := sm.getActiveServers()
 
-	sem := make(chan struct{}, sm.maxWorkers)
+	work := make(chan *Server, len(servers))
+	for _, s := range servers {
+		work <- s
+	}
+	close(work)
+
 	var wg sync.WaitGroup
-
-	for _, srv := range servers {
+	for range sm.maxWorkers {
 		wg.Add(1)
-		go func(s *Server) {
+		go func() {
 			defer wg.Done()
-
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			if err := sm.updateServer(ctx, s); err != nil {
-				slog.Error("Failed to update server", "port", s.GetPort(), "error", err)
+			for s := range work {
+				if err := sm.updateServer(ctx, s); err != nil {
+					slog.Error("Failed to update server", "port", s.GetPort(), "error", err)
+				}
 			}
-		}(srv)
+		}()
 	}
 
 	wg.Wait()
