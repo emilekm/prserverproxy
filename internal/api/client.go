@@ -86,7 +86,7 @@ type ServerInfoRequest struct {
 	QueryPort  int               `json:"QueryPort"`
 	Properties map[string]string `json:"Properties"`
 	Config     map[string]any    `json:"Config"`
-	Players    []any             `json:"Players"`
+	Players    []json.RawMessage `json:"Players"`
 }
 
 func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, req *ServerInfoRequest) error {

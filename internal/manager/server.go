@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net"
@@ -12,7 +13,7 @@ import (
 type ServerState struct {
 	PythonAddr    *net.UDPAddr
 	Properties    *ServerProperties
-	Players       []any
+	Players       []json.RawMessage
 	LicenseKey    string
 	ServerIP      string
 	Configuration *ServerConfiguration
@@ -33,7 +34,7 @@ func NewServer(port int) *Server {
 		ready:         false,
 		state: ServerState{
 			Properties:    &ServerProperties{Extra: make(map[string]string)},
-			Players:       make([]any, 0),
+			Players:       make([]json.RawMessage, 0),
 			Configuration: &ServerConfiguration{Extra: make(map[string]any)},
 		},
 	}
@@ -80,7 +81,7 @@ type UpdatePayload struct {
 	ServerIP   string
 	Properties *ServerProperties
 	Config     *ServerConfiguration
-	Players    []any
+	Players    []json.RawMessage
 }
 
 func (s *Server) GetUpdatePayload() UpdatePayload {
@@ -151,7 +152,7 @@ func (s *Server) ParseInfo(properties map[string]string) {
 	s.lastKeepAlive = time.Now()
 
 	if s.state.Properties.NumPlayers == "0" {
-		s.state.Players = make([]any, 0)
+		s.state.Players = make([]json.RawMessage, 0)
 	}
 
 	s.ready = true

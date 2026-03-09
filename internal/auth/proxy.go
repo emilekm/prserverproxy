@@ -216,7 +216,7 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 		return
 	}
 
-	var players []any
+	var players []json.RawMessage
 	if err := json.Unmarshal([]byte(parts[1]), &players); err != nil {
 		slog.Error("Error parsing players JSON", "error", err)
 		return
