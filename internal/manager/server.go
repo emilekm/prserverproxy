@@ -11,12 +11,23 @@ import (
 )
 
 type ServerState struct {
-	PythonAddr    *net.UDPAddr
-	Properties    *ServerProperties
-	Players       []json.RawMessage
-	LicenseKey    string
-	ServerIP      string
-	Configuration *ServerConfiguration
+	PythonAddr *net.UDPAddr
+	Players    []json.RawMessage
+	LicenseKey string
+	ServerIP   string
+
+	// Raw maps forwarded verbatim to the API.
+	Properties map[string]string
+	Config     map[string]any
+
+	// Typed fields extracted from Properties/Config that Go code actually reads.
+	HostPort       string
+	Hostname       string
+	NumPlayers     string
+	Version        string
+	Mod            string
+	AllowVACBanned bool
+	MinimumTrust   int
 }
 
 type Server struct {
@@ -32,9 +43,9 @@ func NewServer(port int) *Server {
 		port:          port,
 		lastKeepAlive: time.Now(),
 		state: ServerState{
-			Properties:    &ServerProperties{Extra: make(map[string]string)},
-			Players:       make([]json.RawMessage, 0),
-			Configuration: &ServerConfiguration{Extra: make(map[string]any)},
+			Properties: make(map[string]string),
+			Config:     make(map[string]any),
+			Players:    make([]json.RawMessage, 0),
 		},
 	}
 }
@@ -52,25 +63,13 @@ type ServerInfo struct {
 func (s *Server) GetServerInfo() ServerInfo {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var hostPort, version, mod string
-	var allowVACBanned bool
-	var minimumTrust int
-	if s.state.Properties != nil {
-		hostPort = s.state.Properties.HostPort
-	}
-	if s.state.Configuration != nil {
-		version = s.state.Configuration.Version
-		mod = s.state.Configuration.Mod
-		allowVACBanned = s.state.Configuration.AllowVACBanned
-		minimumTrust = s.state.Configuration.MinimumTrust
-	}
 	return ServerInfo{
 		LicenseKey:     s.state.LicenseKey,
-		HostPort:       hostPort,
-		Version:        version,
-		Mod:            mod,
-		AllowVACBanned: allowVACBanned,
-		MinimumTrust:   minimumTrust,
+		HostPort:       s.state.HostPort,
+		Version:        s.state.Version,
+		Mod:            s.state.Mod,
+		AllowVACBanned: s.state.AllowVACBanned,
+		MinimumTrust:   s.state.MinimumTrust,
 	}
 }
 
@@ -78,8 +77,8 @@ func (s *Server) GetServerInfo() ServerInfo {
 type UpdatePayload struct {
 	LicenseKey string
 	ServerIP   string
-	Properties *ServerProperties
-	Config     *ServerConfiguration
+	Properties map[string]string
+	Config     map[string]any
 	Players    []json.RawMessage
 }
 
@@ -87,17 +86,11 @@ func (s *Server) GetUpdatePayload() UpdatePayload {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	propsCopy := &ServerProperties{Extra: make(map[string]string)}
-	if s.state.Properties != nil {
-		*propsCopy = *s.state.Properties
-		maps.Copy(propsCopy.Extra, s.state.Properties.Extra)
-	}
+	propsCopy := make(map[string]string, len(s.state.Properties))
+	maps.Copy(propsCopy, s.state.Properties)
 
-	configCopy := &ServerConfiguration{Extra: make(map[string]any)}
-	if s.state.Configuration != nil {
-		*configCopy = *s.state.Configuration
-		maps.Copy(configCopy.Extra, s.state.Configuration.Extra)
-	}
+	configCopy := make(map[string]any, len(s.state.Config))
+	maps.Copy(configCopy, s.state.Config)
 
 	return UpdatePayload{
 		LicenseKey: s.state.LicenseKey,
@@ -115,13 +108,20 @@ func (s *Server) PythonAddr() *net.UDPAddr {
 	return s.state.PythonAddr
 }
 
-func (s *Server) SetConfiguration(licenseKey, serverIP string, config *ServerConfiguration, pythonAddr *net.UDPAddr) {
+func (s *Server) SetConfiguration(licenseKey, serverIP string, config map[string]any, pythonAddr *net.UDPAddr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.LicenseKey = licenseKey
 	s.state.ServerIP = serverIP
-	s.state.Configuration = config
+	s.state.Config = config
 	s.state.PythonAddr = pythonAddr
+
+	s.state.Version, _ = config["version"].(string)
+	s.state.Mod, _ = config["mod"].(string)
+	s.state.AllowVACBanned, _ = config["ec_allowVacBanned"].(bool)
+	if trust, ok := config["ec_minimumTrust"].(float64); ok {
+		s.state.MinimumTrust = int(trust)
+	}
 }
 
 func (s *Server) SetPlayers(players []json.RawMessage, pythonAddr *net.UDPAddr) {
@@ -157,10 +157,13 @@ func (s *Server) ParseInfo(properties map[string]string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.state.Properties = NewServerPropertiesFromMap(properties)
+	s.state.Properties = properties
+	s.state.HostPort = properties["hostport"]
+	s.state.Hostname = properties["hostname"]
+	s.state.NumPlayers = properties["numplayers"]
 	s.lastKeepAlive = time.Now()
 
-	if s.state.Properties.NumPlayers == "0" {
+	if s.state.NumPlayers == "0" {
 		s.state.Players = make([]json.RawMessage, 0)
 	}
 
@@ -172,13 +175,13 @@ func (s *Server) String() string {
 	defer s.mu.RUnlock()
 
 	name := "Unknown server name"
-	if s.state.Properties != nil && s.state.Properties.Hostname != "" {
-		name = s.state.Properties.Hostname
+	if s.state.Hostname != "" {
+		name = s.state.Hostname
 	}
 
 	gamePort := "Unknown game port"
-	if s.state.Properties != nil && s.state.Properties.HostPort != "" {
-		gamePort = s.state.Properties.HostPort
+	if s.state.HostPort != "" {
+		gamePort = s.state.HostPort
 	}
 
 	suffix := ""

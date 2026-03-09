@@ -195,7 +195,7 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 	}
 
 	server := ap.serversManager.GetOrNew(port)
-	server.SetConfiguration(licenseKey, serverIP, manager.NewServerConfigurationFromMap(config), addr)
+	server.SetConfiguration(licenseKey, serverIP, config, addr)
 }
 
 func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {

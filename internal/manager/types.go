@@ -1,5 +1,11 @@
 package manager
 
+// ServerConfiguration and ServerProperties are kept here for future use if typed
+// struct parsing is needed again. Currently the server stores these as raw maps
+// (map[string]any and map[string]string respectively) to avoid JSON round-trip
+// complexity and silent error discards.
+
+/*
 import (
 	"encoding/json"
 	"maps"
@@ -197,3 +203,4 @@ func NewServerConfigurationFromMap(m map[string]any) *ServerConfiguration {
 	json.Unmarshal(data, &config)
 	return &config
 }
+*/

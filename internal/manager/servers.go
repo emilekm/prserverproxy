@@ -146,8 +146,8 @@ func (sm *ServersManager) updateServer(ctx context.Context, server *Server) erro
 	req := &api.ServerInfoRequest{
 		ServerIP:   payload.ServerIP,
 		QueryPort:  server.GetPort(),
-		Properties: payload.Properties.ToMap(),
-		Config:     payload.Config.ToMap(),
+		Properties: payload.Properties,
+		Config:     payload.Config,
 		Players:    payload.Players,
 	}
 
