@@ -23,59 +23,48 @@ type PlayerManager struct {
 	whitelistNames map[string]struct{}
 }
 
-func NewPlayerManager() *PlayerManager {
+func NewPlayerManager() (*PlayerManager, error) {
 	pm := &PlayerManager{
 		knownPlayers:   make(map[string]*Player),
 		whitelist:      make(map[string]struct{}),
 		whitelistNames: make(map[string]struct{}),
 	}
 
-	pm.loadWhitelist("whitelist.txt")
-	pm.loadWhitelistNames("whitelistnames.txt")
+	var err error
 
-	return pm
+	pm.whitelist, err = loadLines("whitelist.txt")
+	if err != nil {
+		return nil, fmt.Errorf("failed to load whitelist: %w", err)
+	}
+
+	pm.whitelistNames, err = loadLines("whitelistnames.txt")
+	if err != nil {
+		return nil, fmt.Errorf("failed to load whitelist names: %w", err)
+	}
+
+	return pm, nil
 }
 
-func (pm *PlayerManager) loadWhitelist(filename string) error {
+func loadLines(filename string) (map[string]struct{}, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return make(map[string]struct{}), nil
 		}
-		return err
+		return nil, err
 	}
 	defer file.Close()
 
+	result := make(map[string]struct{})
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line != "" {
-			pm.whitelist[strings.ToLower(line)] = struct{}{}
+			result[strings.ToLower(line)] = struct{}{}
 		}
 	}
 
-	return scanner.Err()
-}
-
-func (pm *PlayerManager) loadWhitelistNames(filename string) error {
-	file, err := os.Open(filename)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line != "" {
-			pm.whitelistNames[strings.ToLower(line)] = struct{}{}
-		}
-	}
-
-	return scanner.Err()
+	return result, scanner.Err()
 }
 
 func (pm *PlayerManager) AddToWhitelist(hash string) error {

@@ -70,7 +70,10 @@ func run() error {
 
 	apiClient := api.NewClient(apiClientTimeout)
 	serversManager := manager.NewServersManager(apiClient)
-	playerManager := manager.NewPlayerManager()
+	playerManager, err := manager.NewPlayerManager()
+	if err != nil {
+		return fmt.Errorf("failed to initialize player manager: %w", err)
+	}
 
 	authProxy := auth.NewAuthProxy(
 		playerManager,
