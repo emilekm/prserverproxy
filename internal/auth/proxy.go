@@ -114,12 +114,11 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	dataStr := string(data)
 	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
-	topic := topicFromPacket(dataStr)
+	topic, payload := topicFromPacket(dataStr)
 
 	switch topic {
 	case playerDataTopic:
-		hash := dataStr[14:]
-		player, err := ap.playerManager.GetPlayerData(hash)
+		player, err := ap.playerManager.GetPlayerData(payload)
 		if err != nil {
 			slog.Error("Error getting player data", "error", err)
 			return
@@ -134,22 +133,21 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 		conn.WriteToUDP(playerData, addr)
 		return
 	case "addwhitelist":
-		hash := dataStr[15:]
-		if err := ap.playerManager.AddToWhitelist(hash); err != nil {
+		if err := ap.playerManager.AddToWhitelist(payload); err != nil {
 			slog.Error("Error adding to whitelist", "error", err)
 		}
 		return
 	case "configuration":
-		ap.handleConfiguration(dataStr[17:], addr)
+		ap.handleConfiguration(payload, addr)
 		return
 	case "playerlist":
-		ap.handlePlayerList(dataStr[14:], addr)
+		ap.handlePlayerList(payload, addr)
 		return
 	}
 
 	decoded := protocol.XorGameSpyString(dataStr)
 
-	topic = topicFromPacket(decoded)
+	topic, _ = topicFromPacket(decoded)
 
 	switch topic {
 	case "auth":
@@ -371,9 +369,13 @@ func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
 	}
 }
 
-func topicFromPacket(data string) string {
-	split := strings.SplitN(data, "\\\\", 2)
-	return strings.TrimPrefix(split[0], "\\")
+func topicFromPacket(data string) (topic, payload string) {
+	parts := strings.SplitN(data, `\\`, 2)
+	topic = strings.TrimPrefix(parts[0], `\`)
+	if len(parts) == 2 {
+		payload = parts[1]
+	}
+	return topic, payload
 }
 
 func marshalJSONData(prefix string, data any) ([]byte, error) {
