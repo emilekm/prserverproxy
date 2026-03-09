@@ -24,33 +24,50 @@ const (
 	playerDataTopic = "playerdata"
 )
 
+type playerManager interface {
+	GetPlayerData(hash string) (map[string]any, error)
+	AddToWhitelist(hash string) error
+	AddPlayerAndCheckPoints(data *api.AuthResponse, config *manager.ServerConfiguration) (bool, string)
+	AddPlayerMSError(keyHash string)
+}
+
+type serverManager interface {
+	GetOrNew(port int) *manager.Server
+}
+
+type apiClient interface {
+	ValidateSession(ctx context.Context, req *api.AuthRequest) (*api.AuthResponse, error)
+}
+
 type AuthProxy struct {
-	conn              *net.UDPConn
-	playerManager     *manager.PlayerManager
-	serversManager    *manager.ServersManager
+	playerManager  playerManager
+	serversManager serverManager
+	apiClient      apiClient
+
 	localIP           string
 	packetFilter      *net.IPNet
-	apiClient         *api.Client
-	recentRequests    map[string]time.Time
-	recentRequestsMu  sync.Mutex
 	maxRecentRequests int
+
+	conn             *net.UDPConn
+	recentRequests   map[string]time.Time
+	recentRequestsMu sync.Mutex
 }
 
 func NewAuthProxy(
-	playerManager *manager.PlayerManager,
-	serversManager *manager.ServersManager,
+	playerManager playerManager,
+	serversManager serverManager,
+	apiClient apiClient,
 	localIP string,
 	packetFilter *net.IPNet,
-	apiClient *api.Client,
 ) *AuthProxy {
 	return &AuthProxy{
 		playerManager:     playerManager,
 		serversManager:    serversManager,
+		apiClient:         apiClient,
 		localIP:           localIP,
 		packetFilter:      packetFilter,
-		apiClient:         apiClient,
-		recentRequests:    make(map[string]time.Time),
 		maxRecentRequests: 16,
+		recentRequests:    make(map[string]time.Time),
 	}
 }
 

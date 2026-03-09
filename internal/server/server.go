@@ -32,9 +32,9 @@ func NewBF2MasterServer(bindAddr string, packetFilter *net.IPNet) *BF2MasterServ
 	authProxy := auth.NewAuthProxy(
 		playerManager,
 		serversManager,
+		apiClient,
 		bindAddr,
 		packetFilter,
-		apiClient,
 	)
 
 	serverListProxy := serverlist.NewServerListProxy(
