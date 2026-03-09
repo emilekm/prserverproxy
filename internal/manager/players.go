@@ -165,7 +165,7 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, s
 }
 
 func (pm *PlayerManager) Run(ctx context.Context) error {
-	ticker := time.NewTicker(120 * time.Second)
+	ticker := time.NewTicker(playerCacheTimeout)
 	defer ticker.Stop()
 
 	for {
