@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,7 +29,7 @@ var (
 )
 
 type playerManager interface {
-	GetPlayerData(hash string) (map[string]any, error)
+	GetPlayerData(hash string) (json.RawMessage, error)
 	AddToWhitelist(hash string) error
 	AddPlayerAndCheckPoints(data *api.AuthResponse, config *manager.ServerConfiguration) (bool, string)
 	AddPlayerMSError(keyHash string)
@@ -118,19 +117,14 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 
 	switch topic {
 	case playerDataTopic:
-		player, err := ap.playerManager.GetPlayerData(payload)
+		playerJSON, err := ap.playerManager.GetPlayerData(payload)
 		if err != nil {
 			slog.Error("Error getting player data", "error", err)
 			return
 		}
 
-		playerData, err := marshalJSONData(playerDataTopic, player)
-		if err != nil {
-			slog.Error("Error marshaling player data", "error", err)
-			return
-		}
-
-		conn.WriteToUDP(playerData, addr)
+		packet := append([]byte(`\playerdata\\`), playerJSON...)
+		conn.WriteToUDP(packet, addr)
 		return
 	case "addwhitelist":
 		if err := ap.playerManager.AddToWhitelist(payload); err != nil {
@@ -376,17 +370,4 @@ func topicFromPacket(data string) (topic, payload string) {
 		payload = parts[1]
 	}
 	return topic, payload
-}
-
-func marshalJSONData(prefix string, data any) ([]byte, error) {
-	buf := bytes.Buffer{}
-	buf.WriteString("\\")
-	buf.WriteString(prefix)
-	buf.WriteString("\\\\")
-	err := json.NewEncoder(&buf).Encode(data)
-	if err != nil {
-		return nil, err
-	}
-
-	return buf.Bytes(), nil
 }

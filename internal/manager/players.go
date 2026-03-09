@@ -3,6 +3,7 @@ package manager
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -116,20 +117,16 @@ func (pm *PlayerManager) IsWhitelisted(keyHash, name string) bool {
 	return false
 }
 
-func (pm *PlayerManager) GetPlayerData(hash string) (map[string]any, error) {
+func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
 	pm.mu.RLock()
 	player, exists := pm.knownPlayers[hash]
 	pm.mu.RUnlock()
 
 	if !exists {
-		data := map[string]any{
-			"keyHash": hash,
-			"known":   false,
-		}
-		return data, nil
+		player = &Player{KeyHash: hash, Known: false}
 	}
 
-	return player.ToMap(), nil
+	return json.Marshal(player)
 }
 
 func (pm *PlayerManager) AddPlayerMSError(keyHash string) {

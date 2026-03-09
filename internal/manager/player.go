@@ -1,6 +1,8 @@
 package manager
 
 import (
+	"encoding/json"
+	"maps"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
@@ -19,7 +21,7 @@ type Player struct {
 }
 
 func NewPlayer(data *api.AuthResponse, whitelisted bool) *Player {
-	p := &Player{
+	return &Player{
 		Known:       true,
 		Whitelisted: whitelisted,
 		DataTime:    time.Now(),
@@ -29,8 +31,6 @@ func NewPlayer(data *api.AuthResponse, whitelisted bool) *Player {
 		VACBanned:   data.VACBanned,
 		RawData:     data.RawData,
 	}
-
-	return p
 }
 
 func NewPlayerMSError(keyHash string) *Player {
@@ -42,29 +42,23 @@ func NewPlayerMSError(keyHash string) *Player {
 	}
 }
 
-func (p *Player) ToMap() map[string]any {
-	result := make(map[string]any)
+// MarshalJSON merges RawData (the full API response) with the typed fields,
+// giving typed fields precedence so they cannot be overwritten by raw API data.
+func (p *Player) MarshalJSON() ([]byte, error) {
+	// Start from RawData so all extra API fields (legacy, createdAt, relatedKeys, etc.) are included.
+	merged := make(map[string]any, len(p.RawData))
+	maps.Copy(merged, p.RawData)
 
-	result["keyHash"] = p.KeyHash
-	result["known"] = p.Known
-	result["whitelisted"] = p.Whitelisted
-	result["unexpectedErrorVerifying"] = p.UnexpectedErrorVerifying
+	type plain Player
+	typed, err := json.Marshal((*plain)(p))
+	if err != nil {
+		return nil, err
+	}
+	var typedMap map[string]any
+	if err := json.Unmarshal(typed, &typedMap); err != nil {
+		return nil, err
+	}
+	maps.Copy(merged, typedMap)
 
-	if p.Name != "" {
-		result["name"] = p.Name
-	}
-	if p.TrustLevel > 0 {
-		result["trustLevel"] = p.TrustLevel
-	}
-	if p.VACBanned {
-		result["vacBanned"] = p.VACBanned
-	}
-
-	for k, v := range p.RawData {
-		if _, exists := result[k]; !exists {
-			result[k] = v
-		}
-	}
-
-	return result
+	return json.Marshal(merged)
 }
