@@ -67,29 +67,18 @@ func (c *Client) ValidateSession(ctx context.Context, req *AuthRequest) (*AuthRe
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	var rawResponse map[string]any
-	if err := json.Unmarshal(body, &rawResponse); err != nil {
+	var authResp AuthResponse
+	if err := json.Unmarshal(body, &authResp); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal response: %w", err)
 	}
 
-	authResp := &AuthResponse{
-		RawData: rawResponse,
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal raw response: %w", err)
 	}
+	authResp.RawData = raw
 
-	if keyHash, ok := rawResponse["keyHash"].(string); ok {
-		authResp.KeyHash = keyHash
-	}
-	if name, ok := rawResponse["name"].(string); ok {
-		authResp.Name = name
-	}
-	if trustLevel, ok := rawResponse["trustLevel"].(float64); ok {
-		authResp.TrustLevel = int(trustLevel)
-	}
-	if vacBanned, ok := rawResponse["vacBanned"].(bool); ok {
-		authResp.VACBanned = vacBanned
-	}
-
-	return authResp, nil
+	return &authResp, nil
 }
 
 type ServerInfoRequest struct {
