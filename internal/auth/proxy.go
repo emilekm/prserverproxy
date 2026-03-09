@@ -195,12 +195,7 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 	}
 
 	server := ap.serversManager.GetOrNew(port)
-	server.Update(func(state *manager.ServerState) {
-		state.LicenseKey = licenseKey
-		state.ServerIP = serverIP
-		state.Configuration = manager.NewServerConfigurationFromMap(config)
-		state.PythonAddr = addr
-	})
+	server.SetConfiguration(licenseKey, serverIP, manager.NewServerConfigurationFromMap(config), addr)
 }
 
 func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
@@ -223,10 +218,7 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 	}
 
 	server := ap.serversManager.GetOrNew(port)
-	server.Update(func(state *manager.ServerState) {
-		state.Players = players
-		state.PythonAddr = addr
-	})
+	server.SetPlayers(players, addr)
 }
 
 func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {

@@ -116,10 +116,20 @@ func (s *Server) PythonAddr() *net.UDPAddr {
 	return s.state.PythonAddr
 }
 
-func (s *Server) Update(fn func(*ServerState)) {
+func (s *Server) SetConfiguration(licenseKey, serverIP string, config *ServerConfiguration, pythonAddr *net.UDPAddr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fn(&s.state)
+	s.state.LicenseKey = licenseKey
+	s.state.ServerIP = serverIP
+	s.state.Configuration = config
+	s.state.PythonAddr = pythonAddr
+}
+
+func (s *Server) SetPlayers(players []json.RawMessage, pythonAddr *net.UDPAddr) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.Players = players
+	s.state.PythonAddr = pythonAddr
 }
 
 func (s *Server) GetPort() int {
