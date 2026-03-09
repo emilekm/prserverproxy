@@ -260,10 +260,9 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		return
 	}
 
-	if ap.isRecentRequest(clientResponse) {
+	if ap.checkAndAddRecentRequest(clientResponse) {
 		return
 	}
-	ap.addRecentRequest(clientResponse)
 
 	keyHash := clientResponse[:32]
 	clientToken := clientResponse[32:40]
@@ -330,23 +329,18 @@ func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any
 	conn.WriteToUDP(msg, pythonAddr)
 }
 
-func (ap *AuthProxy) isRecentRequest(response string) bool {
+func (ap *AuthProxy) checkAndAddRecentRequest(response string) (duplicate bool) {
 	ap.recentRequestsMu.Lock()
 	defer ap.recentRequestsMu.Unlock()
 
-	_, exists := ap.recentRequests[response]
-	return exists
-}
-
-func (ap *AuthProxy) addRecentRequest(response string) {
-	ap.recentRequestsMu.Lock()
-	defer ap.recentRequestsMu.Unlock()
-
+	if _, exists := ap.recentRequests[response]; exists {
+		return true
+	}
 	ap.recentRequests[response] = time.Now()
-
 	if len(ap.recentRequests) > ap.maxRecentRequests*2 {
 		ap.cleanupExpiredRequests()
 	}
+	return false
 }
 
 func (ap *AuthProxy) cleanupExpiredRequests() {
