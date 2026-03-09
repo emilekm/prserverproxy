@@ -113,7 +113,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	dataStr := string(data)
 	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
-	topic, payload := topicFromPacket(dataStr)
+	topic, payload := splitPacket(dataStr)
 
 	switch topic {
 	case playerDataTopic:
@@ -141,7 +141,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 
 	decoded := protocol.XorGameSpyString(dataStr)
 
-	topic, _ = topicFromPacket(decoded)
+	topic, _ = splitPacket(decoded)
 
 	switch topic {
 	case "auth":
@@ -347,7 +347,7 @@ func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
 	}
 }
 
-func topicFromPacket(data string) (topic, payload string) {
+func splitPacket(data string) (topic, payload string) {
 	parts := strings.SplitN(data, `\\`, 2)
 	topic = strings.TrimPrefix(parts[0], `\`)
 	if len(parts) == 2 {
