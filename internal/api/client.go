@@ -46,16 +46,10 @@ type AuthResponse struct {
 }
 
 func (c *Client) ValidateSession(ctx context.Context, req *AuthRequest) (*AuthResponse, error) {
-	data, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", URLProfileData, bytes.NewReader(data))
+	httpReq, err := c.postWithData(ctx, URLProfileData, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
@@ -107,16 +101,11 @@ type ServerInfoRequest struct {
 }
 
 func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, req *ServerInfoRequest) error {
-	data, err := json.Marshal(req)
-	if err != nil {
-		return fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", URLServerInfo, bytes.NewReader(data))
+	httpReq, err := c.postWithData(ctx, URLServerInfo, req)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
+
 	httpReq.Header.Set("PR-license-key", licenseKey)
 
 	resp, err := c.httpClient.Do(httpReq)
@@ -131,4 +120,20 @@ func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, req *S
 	}
 
 	return nil
+}
+
+func (c *Client) postWithData(ctx context.Context, url string, data any) (*http.Request, error) {
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	return req, nil
 }
