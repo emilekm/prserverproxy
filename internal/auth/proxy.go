@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
-	"github.com/emilekm/go-prserverproxy/internal/checks"
 	"github.com/emilekm/go-prserverproxy/internal/manager"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 )
@@ -255,9 +254,6 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 	clientToken := clientResponse[32:40]
 	validationToken := clientResponse[40:72]
 
-	ipInt, _ := strconv.Atoi(request["ip"])
-	ipStr := net.IPv4(byte(ipInt), byte(ipInt>>8), byte(ipInt>>16), byte(ipInt>>24)).String()
-
 	authReq := &api.AuthRequest{
 		IP:              request["ip"],
 		ServerToken:     request["ch"],
@@ -268,24 +264,12 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 		Mod:             state.Configuration.Mod,
 	}
 
-	customCheckCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-
-	var ipCheckOK, hashCheckOK bool
-	var checkErr error
-
-	ipCheckOK, _ = checks.IPCheck(customCheckCtx, ipStr)
-	hashCheckOK, checkErr = checks.HashCheck(customCheckCtx, keyHash)
-
-	customCheckOkay := ipCheckOK && hashCheckOK && checkErr == nil
-
 	authResp, err := ap.apiClient.ValidateSession(ctx, authReq)
 
 	if err == nil {
 		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
 			authResp,
 			state.Configuration,
-			customCheckOkay,
 		)
 
 		if accept {
@@ -294,12 +278,6 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 			ap.sendNotOkay(request, addr)
 			ap.sendJoinDeniedReport(authResp.RawData, server, reason)
 		}
-		return
-	}
-
-	if !customCheckOkay {
-		ap.sendNotOkay(request, addr)
-		slog.Warn("Server Error, but IP/Hash are custom blocked. Join denied.", "request", request)
 		return
 	}
 

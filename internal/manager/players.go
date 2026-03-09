@@ -154,7 +154,7 @@ func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
 	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverConfig *ServerConfiguration, customCheckOkay bool) (bool, string) {
+func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverConfig *ServerConfiguration) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
@@ -165,10 +165,6 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, s
 
 	if isWhitelisted {
 		return true, "Whitelisted"
-	}
-
-	if !customCheckOkay {
-		return false, "Custom checks failed"
 	}
 
 	if player.VACBanned && !serverConfig.AllowVACBanned {
