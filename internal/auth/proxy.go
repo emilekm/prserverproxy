@@ -24,6 +24,11 @@ const (
 	playerDataTopic = "playerdata"
 )
 
+var (
+	authPacketRe = regexp.MustCompile(`^\\auth\\\\pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
+	clientRespRe = regexp.MustCompile(`^[0-9a-f]{72}$`)
+)
+
 type playerManager interface {
 	GetPlayerData(hash string) (map[string]any, error)
 	AddToWhitelist(hash string) error
@@ -221,8 +226,7 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 }
 
 func (ap *AuthProxy) handleAuth(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) {
-	re := regexp.MustCompile(`^\\auth\\\\pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
-	matches := re.FindStringSubmatch(data)
+	matches := authPacketRe.FindStringSubmatch(data)
 
 	if matches == nil {
 		slog.Warn("Could not parse auth request", "data", data)
@@ -245,9 +249,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	server := ap.serversManager.GetOrNew(gamespyPort)
 
 	clientResponse := request["resp"]
-	responseRegex := regexp.MustCompile(`^[0-9a-f]{72}$`)
 
-	if !responseRegex.MatchString(clientResponse) {
+	if !clientRespRe.MatchString(clientResponse) {
 		slog.Error("Client response is not in protocol", "response", clientResponse)
 		ap.sendNotOkay(conn, request, addr)
 		return
