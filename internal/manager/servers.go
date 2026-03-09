@@ -19,17 +19,21 @@ const (
 	activeServerTimeout = 80 * time.Second
 )
 
+type apiClient interface {
+	UpdateServerInfo(ctx context.Context, licenseKey string, req *api.ServerInfoRequest) error
+}
+
 type ServersManager struct {
 	mu         sync.RWMutex
 	servers    map[int]*Server
-	apiClient  *api.Client
+	apiClient  apiClient
 	maxWorkers int
 }
 
-func NewServersManager(apiClient *api.Client) *ServersManager {
+func NewServersManager(apiClient apiClient) *ServersManager {
 	return &ServersManager{
-		servers:    make(map[int]*Server),
 		apiClient:  apiClient,
+		servers:    make(map[int]*Server),
 		maxWorkers: maxWorkers,
 	}
 }
