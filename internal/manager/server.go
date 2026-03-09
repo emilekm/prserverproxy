@@ -39,7 +39,51 @@ func NewServer(port int) *Server {
 	}
 }
 
-func (s *Server) GetState() ServerState {
+// ServerInfo is used by ServersManager and AuthProxy for activity checks and auth validation.
+type ServerInfo struct {
+	LicenseKey     string
+	HostPort       string
+	Version        string
+	Mod            string
+	AllowVACBanned bool
+	MinimumTrust   int
+}
+
+func (s *Server) GetServerInfo() ServerInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var hostPort, version, mod string
+	var allowVACBanned bool
+	var minimumTrust int
+	if s.state.Properties != nil {
+		hostPort = s.state.Properties.HostPort
+	}
+	if s.state.Configuration != nil {
+		version = s.state.Configuration.Version
+		mod = s.state.Configuration.Mod
+		allowVACBanned = s.state.Configuration.AllowVACBanned
+		minimumTrust = s.state.Configuration.MinimumTrust
+	}
+	return ServerInfo{
+		LicenseKey:     s.state.LicenseKey,
+		HostPort:       hostPort,
+		Version:        version,
+		Mod:            mod,
+		AllowVACBanned: allowVACBanned,
+		MinimumTrust:   minimumTrust,
+	}
+}
+
+// UpdatePayload is used by ServersManager to build the API request for a server update.
+type UpdatePayload struct {
+	LicenseKey string
+	ServerIP   string
+	Properties *ServerProperties
+	Config     *ServerConfiguration
+	Players    []any
+}
+
+func (s *Server) GetUpdatePayload() UpdatePayload {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -55,14 +99,20 @@ func (s *Server) GetState() ServerState {
 		maps.Copy(configCopy.Extra, s.state.Configuration.Extra)
 	}
 
-	return ServerState{
-		PythonAddr:    s.state.PythonAddr,
-		Properties:    propsCopy,
-		Players:       slices.Clone(s.state.Players),
-		LicenseKey:    s.state.LicenseKey,
-		ServerIP:      s.state.ServerIP,
-		Configuration: configCopy,
+	return UpdatePayload{
+		LicenseKey: s.state.LicenseKey,
+		ServerIP:   s.state.ServerIP,
+		Properties: propsCopy,
+		Config:     configCopy,
+		Players:    slices.Clone(s.state.Players),
 	}
+}
+
+// PythonAddr returns the UDP address of the game server's Python layer.
+func (s *Server) PythonAddr() *net.UDPAddr {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.PythonAddr
 }
 
 func (s *Server) Update(fn func(*ServerState)) {

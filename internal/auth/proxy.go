@@ -31,7 +31,7 @@ var (
 type playerManager interface {
 	GetPlayerData(hash string) (json.RawMessage, error)
 	AddToWhitelist(hash string) error
-	AddPlayerAndCheckPoints(data *api.AuthResponse, config *manager.ServerConfiguration) (bool, string)
+	AddPlayerAndCheckPoints(data *api.AuthResponse, info manager.ServerInfo) (bool, string)
 	AddPlayerMSError(keyHash string)
 }
 
@@ -241,8 +241,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		return
 	}
 
-	state := server.GetState()
-	if state.LicenseKey == "" {
+	info := server.GetServerInfo()
+	if info.LicenseKey == "" {
 		slog.Warn("Denied a player: server not ready", "keyhash", clientResponse[:32])
 		ap.sendNotOkay(conn, request, addr)
 		return
@@ -262,8 +262,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		KeyHash:         keyHash,
 		ClientToken:     clientToken,
 		ValidationToken: validationToken,
-		Version:         state.Configuration.Version,
-		Mod:             state.Configuration.Mod,
+		Version:         info.Version,
+		Mod:             info.Mod,
 	}
 
 	authResp, err := ap.apiClient.ValidateSession(ctx, authReq)
@@ -271,7 +271,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	if err == nil {
 		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
 			authResp,
-			state.Configuration,
+			info,
 		)
 
 		if accept {
@@ -300,8 +300,7 @@ func (ap *AuthProxy) sendNotOkay(conn *net.UDPConn, request map[string]string, a
 }
 
 func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any, server *manager.Server, reason string) {
-	state := server.GetState()
-	pythonAddr := state.PythonAddr
+	pythonAddr := server.PythonAddr()
 	if pythonAddr == nil {
 		return
 	}

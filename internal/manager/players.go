@@ -140,7 +140,7 @@ func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
 	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverConfig *ServerConfiguration) (bool, string) {
+func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverInfo ServerInfo) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
@@ -153,12 +153,12 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, s
 		return true, "Whitelisted"
 	}
 
-	if player.VACBanned && !serverConfig.AllowVACBanned {
+	if player.VACBanned && !serverInfo.AllowVACBanned {
 		return false, "Vac Banned"
 	}
 
-	if player.TrustLevel < serverConfig.MinimumTrust {
-		return false, fmt.Sprintf("Low trust. has: %d, required %d", player.TrustLevel, serverConfig.MinimumTrust)
+	if player.TrustLevel < serverInfo.MinimumTrust {
+		return false, fmt.Sprintf("Low trust. has: %d, required %d", player.TrustLevel, serverInfo.MinimumTrust)
 	}
 
 	return true, ""

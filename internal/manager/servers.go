@@ -129,11 +129,11 @@ func (sm *ServersManager) getActiveServers() []*Server {
 	active := make([]*Server, 0)
 
 	for _, server := range sm.servers {
-		state := server.GetState()
+		info := server.GetServerInfo()
 		if server.GetLastKeepAlive().After(cutoff) &&
-			state.LicenseKey != "" &&
+			info.LicenseKey != "" &&
 			server.IsReady() &&
-			state.Properties.HostPort != "" {
+			info.HostPort != "" {
 			active = append(active, server)
 		}
 	}
@@ -142,14 +142,14 @@ func (sm *ServersManager) getActiveServers() []*Server {
 }
 
 func (sm *ServersManager) updateServer(ctx context.Context, server *Server) error {
-	state := server.GetState()
+	payload := server.GetUpdatePayload()
 	req := &api.ServerInfoRequest{
-		ServerIP:   state.ServerIP,
+		ServerIP:   payload.ServerIP,
 		QueryPort:  server.GetPort(),
-		Properties: state.Properties.ToMap(),
-		Config:     state.Configuration.ToMap(),
-		Players:    state.Players,
+		Properties: payload.Properties.ToMap(),
+		Config:     payload.Config.ToMap(),
+		Players:    payload.Players,
 	}
 
-	return sm.apiClient.UpdateServerInfo(ctx, state.LicenseKey, req)
+	return sm.apiClient.UpdateServerInfo(ctx, payload.LicenseKey, req)
 }
