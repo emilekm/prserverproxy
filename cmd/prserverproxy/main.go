@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -43,7 +44,7 @@ func run() error {
 	}
 	defer logFile.Close()
 
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	logger := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stdout, logFile), nil))
 	slog.SetDefault(logger)
 
 	filterNet := *packetFilter
