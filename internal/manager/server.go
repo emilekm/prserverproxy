@@ -31,7 +31,6 @@ func NewServer(port int) *Server {
 	return &Server{
 		port:          port,
 		lastKeepAlive: time.Now(),
-		ready:         false,
 		state: ServerState{
 			Properties:    &ServerProperties{Extra: make(map[string]string)},
 			Players:       make([]json.RawMessage, 0),
@@ -182,11 +181,10 @@ func (s *Server) String() string {
 		gamePort = s.state.Properties.HostPort
 	}
 
-	str := fmt.Sprintf("%s (Game: %s, Query: %d) | ", name, gamePort, s.port)
-
+	suffix := ""
 	if s.state.LicenseKey == "" {
-		str += "Waiting for server configs..."
+		suffix = "Waiting for server configs..."
 	}
 
-	return str
+	return fmt.Sprintf("%s (Game: %s, Query: %d) | %s", name, gamePort, s.port, suffix)
 }
