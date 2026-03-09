@@ -10,6 +10,11 @@ import (
 )
 
 const (
+	maxWorkers = 10
+
+	statusUpdateInterval       = 20 * time.Second
+	masterServerUpdateInterval = 30 * time.Second
+
 	staleServerTimeout  = 300 * time.Second
 	activeServerTimeout = 80 * time.Second
 )
@@ -25,7 +30,7 @@ func NewServersManager(apiClient *api.Client) *ServersManager {
 	return &ServersManager{
 		servers:    make(map[int]*Server),
 		apiClient:  apiClient,
-		maxWorkers: 10,
+		maxWorkers: maxWorkers,
 	}
 }
 
@@ -43,8 +48,8 @@ func (sm *ServersManager) GetOrNew(port int) *Server {
 }
 
 func (sm *ServersManager) Run(ctx context.Context) error {
-	statusTicker := time.NewTicker(20 * time.Second)
-	updateTicker := time.NewTicker(30 * time.Second)
+	statusTicker := time.NewTicker(statusUpdateInterval)
+	updateTicker := time.NewTicker(masterServerUpdateInterval)
 	defer statusTicker.Stop()
 	defer updateTicker.Stop()
 
