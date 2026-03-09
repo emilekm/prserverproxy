@@ -31,7 +31,7 @@ type playerManager interface {
 	AddPlayerMSError(keyHash string)
 }
 
-type serverManager interface {
+type serversManager interface {
 	GetOrNew(port int) *manager.Server
 }
 
@@ -41,7 +41,7 @@ type apiClient interface {
 
 type AuthProxy struct {
 	playerManager  playerManager
-	serversManager serverManager
+	serversManager serversManager
 	apiClient      apiClient
 
 	localIP           string
@@ -55,7 +55,7 @@ type AuthProxy struct {
 
 func NewAuthProxy(
 	playerManager playerManager,
-	serversManager serverManager,
+	serversManager serversManager,
 	apiClient apiClient,
 	localIP string,
 	packetFilter *net.IPNet,

@@ -10,15 +10,21 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 )
 
+type serversManager interface {
+	GetOrNew(port int) *manager.Server
+}
+
 type ServerListProxy struct {
-	conn           *net.UDPConn
-	serversManager *manager.ServersManager
-	localIP        string
-	packetFilter   *net.IPNet
+	serversManager serversManager
+
+	localIP      string
+	packetFilter *net.IPNet
+
+	conn *net.UDPConn
 }
 
 func NewServerListProxy(
-	serversManager *manager.ServersManager,
+	serversManager serversManager,
 	localIP string,
 	packetFilter *net.IPNet,
 ) *ServerListProxy {
@@ -39,8 +45,9 @@ func (slp *ServerListProxy) Listen(ctx context.Context, port int) error {
 	if err != nil {
 		return fmt.Errorf("failed to bind server list proxy: %w", err)
 	}
-	slp.conn = conn
 	defer conn.Close()
+
+	slp.conn = conn
 
 	slog.Info("ServerList Proxy bound", "ip", slp.localIP, "port", port)
 
