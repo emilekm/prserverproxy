@@ -145,7 +145,19 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 
 	switch topic {
 	case "auth":
-		ap.handleAuth(ctx, conn, decoded, addr)
+		matches := authPacketRe.FindStringSubmatch(decoded)
+		if matches == nil {
+			slog.Warn("Could not parse auth request", "data", decoded)
+			return
+		}
+		request := map[string]string{
+			"ch":       matches[2],
+			"resp":     matches[3],
+			"ip":       matches[4],
+			"skey":     matches[5],
+			"reqproof": "1",
+		}
+		ap.processAuthRequest(ctx, conn, request, addr)
 		return
 	case "disc", "ka":
 		return
@@ -215,25 +227,6 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 		state.Players = players
 		state.PythonAddr = addr
 	})
-}
-
-func (ap *AuthProxy) handleAuth(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) {
-	matches := authPacketRe.FindStringSubmatch(data)
-
-	if matches == nil {
-		slog.Warn("Could not parse auth request", "data", data)
-		return
-	}
-
-	request := map[string]string{
-		"ch":       matches[2],
-		"resp":     matches[3],
-		"ip":       matches[4],
-		"skey":     matches[5],
-		"reqproof": "1",
-	}
-
-	go ap.processAuthRequest(ctx, conn, request, addr)
 }
 
 func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
