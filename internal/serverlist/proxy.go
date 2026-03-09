@@ -1,6 +1,7 @@
 package serverlist
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,8 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/manager"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 )
+
+var serverChallengePacket = []byte("\t\x00\x00\x00\x00battlefield2\x00")
 
 type serversManager interface {
 	GetOrNew(port int) *manager.Server
@@ -71,7 +74,7 @@ func (slp *ServerListProxy) handlePacket(conn *net.UDPConn, data []byte, addr *n
 		return
 	}
 
-	if len(data) == 11 && string(data) == "\t\x00\x00\x00\x00battlefield2\x00" {
+	if bytes.Equal(data, serverChallengePacket) {
 		response := []byte("\xfe\xfd\x09\x00\x00\x00\x00")
 		_, err := conn.WriteToUDP(response, addr)
 		if err != nil {
