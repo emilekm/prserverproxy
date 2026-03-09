@@ -142,14 +142,6 @@ func (sm *ServersManager) getActiveServers() []*Server {
 }
 
 func (sm *ServersManager) updateServer(ctx context.Context, server *Server) error {
-	payload := server.GetUpdatePayload()
-	req := &api.ServerInfoRequest{
-		ServerIP:   payload.ServerIP,
-		QueryPort:  server.GetPort(),
-		Properties: payload.Properties,
-		Config:     payload.Config,
-		Players:    payload.Players,
-	}
-
-	return sm.apiClient.UpdateServerInfo(ctx, payload.LicenseKey, req)
+	licenseKey, req := server.ToAPIRequest()
+	return sm.apiClient.UpdateServerInfo(ctx, licenseKey, req)
 }

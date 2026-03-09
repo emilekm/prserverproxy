@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/emilekm/go-prserverproxy/internal/api"
 )
 
 type ServerState struct {
@@ -74,15 +76,9 @@ func (s *Server) GetServerInfo() ServerInfo {
 }
 
 // UpdatePayload is used by ServersManager to build the API request for a server update.
-type UpdatePayload struct {
-	LicenseKey string
-	ServerIP   string
-	Properties map[string]string
-	Config     map[string]any
-	Players    []json.RawMessage
-}
-
-func (s *Server) GetUpdatePayload() UpdatePayload {
+// ToAPIRequest builds the master server update request for this server.
+// Returns the license key separately as it is used as an HTTP header, not in the body.
+func (s *Server) ToAPIRequest() (licenseKey string, req *api.ServerInfoRequest) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -92,9 +88,9 @@ func (s *Server) GetUpdatePayload() UpdatePayload {
 	configCopy := make(map[string]any, len(s.state.Config))
 	maps.Copy(configCopy, s.state.Config)
 
-	return UpdatePayload{
-		LicenseKey: s.state.LicenseKey,
+	return s.state.LicenseKey, &api.ServerInfoRequest{
 		ServerIP:   s.state.ServerIP,
+		QueryPort:  s.port,
 		Properties: propsCopy,
 		Config:     configCopy,
 		Players:    slices.Clone(s.state.Players),
