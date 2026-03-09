@@ -68,16 +68,22 @@ func loadLines(filename string) (map[string]struct{}, error) {
 	return result, scanner.Err()
 }
 
+func (pm *PlayerManager) addToWhitelistMap(hash string) (added bool) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	if _, exists := pm.whitelist[hash]; exists {
+		return false
+	}
+	pm.whitelist[hash] = struct{}{}
+	return true
+}
+
 func (pm *PlayerManager) AddToWhitelist(hash string) error {
 	hash = strings.ToLower(strings.TrimSpace(hash))
 
-	pm.mu.Lock()
-	if _, exists := pm.whitelist[hash]; exists {
-		pm.mu.Unlock()
+	if !pm.addToWhitelistMap(hash) {
 		return nil
 	}
-	pm.whitelist[hash] = struct{}{}
-	pm.mu.Unlock()
 
 	file, err := os.OpenFile("whitelist.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
