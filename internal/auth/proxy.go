@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,6 +21,8 @@ import (
 
 const (
 	recentRequestTimeout = 30 * time.Second
+
+	playerDataTopic = "playerdata"
 )
 
 type AuthProxy struct {
@@ -90,48 +93,50 @@ func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
 
 func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UDPAddr) {
 	dataStr := string(data)
+	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
-	if strings.HasPrefix(dataStr, "\\playerdata\\\\") {
+	topic := topicFromPacket(dataStr)
+
+	switch topic {
+	case playerDataTopic:
 		hash := dataStr[14:]
-		playerData, err := ap.playerManager.GetPlayerData(hash)
+		player, err := ap.playerManager.GetPlayerData(hash)
 		if err != nil {
 			slog.Error("Error getting player data", "error", err)
 			return
 		}
+
+		playerData, err := marshalJSONData(playerDataTopic, player)
+		if err != nil {
+			slog.Error("Error marshaling player data", "error", err)
+			return
+		}
+
 		ap.conn.WriteToUDP(playerData, addr)
 		return
-	}
-
-	if strings.HasPrefix(dataStr, "\\addwhitelist\\\\") {
+	case "addwhitelist":
 		hash := dataStr[15:]
 		if err := ap.playerManager.AddToWhitelist(hash); err != nil {
 			slog.Error("Error adding to whitelist", "error", err)
 		}
 		return
-	}
-
-	if strings.HasPrefix(dataStr, "\\configuration\\\\") {
+	case "configuration":
 		ap.handleConfiguration(dataStr[17:], addr)
 		return
-	}
-
-	if strings.HasPrefix(dataStr, "\\playerlist\\\\") {
+	case "playerlist":
 		ap.handlePlayerList(dataStr[14:], addr)
 		return
 	}
 
 	decoded := protocol.XorGameSpyString(dataStr)
 
-	if strings.HasPrefix(decoded, "\\auth\\\\") {
+	topic = topicFromPacket(decoded)
+
+	switch topic {
+	case "auth":
 		ap.handleAuth(ctx, decoded, addr)
 		return
-	}
-
-	if strings.HasPrefix(decoded, "\\disc\\") {
-		return
-	}
-
-	if strings.HasPrefix(decoded, "\\ka\\") {
+	case "disc", "ka":
 		return
 	}
 
@@ -374,4 +379,22 @@ func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
 			ap.recentRequestsMu.Unlock()
 		}
 	}
+}
+
+func topicFromPacket(data string) string {
+	split := strings.SplitN(data, "\\\\", 2)
+	return strings.TrimPrefix(split[0], "\\")
+}
+
+func marshalJSONData(prefix string, data any) ([]byte, error) {
+	buf := bytes.Buffer{}
+	buf.WriteString("\\")
+	buf.WriteString(prefix)
+	buf.WriteString("\\\\")
+	err := json.NewEncoder(&buf).Encode(data)
+	if err != nil {
+		return nil, err
+	}
+
+	return buf.Bytes(), nil
 }

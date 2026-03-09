@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
@@ -43,7 +42,7 @@ func NewPlayerMSError(keyHash string) *Player {
 	}
 }
 
-func (p *Player) ToJSON() ([]byte, error) {
+func (p *Player) ToMap() map[string]any {
 	result := make(map[string]any)
 
 	result["keyHash"] = p.KeyHash
@@ -67,5 +66,5 @@ func (p *Player) ToJSON() ([]byte, error) {
 		}
 	}
 
-	return json.Marshal(result)
+	return result
 }
