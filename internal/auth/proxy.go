@@ -48,7 +48,6 @@ type AuthProxy struct {
 	packetFilter      *net.IPNet
 	maxRecentRequests int
 
-	conn             *net.UDPConn
 	recentRequests   map[string]time.Time
 	recentRequestsMu sync.Mutex
 }
@@ -81,7 +80,6 @@ func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
 	if err != nil {
 		return fmt.Errorf("failed to bind auth proxy: %w", err)
 	}
-	ap.conn = conn
 	defer conn.Close()
 
 	slog.Info("Auth Proxy bound", "ip", ap.localIP, "port", port)
@@ -102,12 +100,12 @@ func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
 			data := make([]byte, n)
 			copy(data, buf[:n])
 
-			go ap.handlePacket(ctx, data, remoteAddr)
+			go ap.handlePacket(ctx, conn, data, remoteAddr)
 		}
 	}
 }
 
-func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UDPAddr) {
+func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
 	dataStr := string(data)
 	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
@@ -128,7 +126,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 			return
 		}
 
-		ap.conn.WriteToUDP(playerData, addr)
+		conn.WriteToUDP(playerData, addr)
 		return
 	case "addwhitelist":
 		hash := dataStr[15:]
@@ -150,7 +148,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, data []byte, addr *net.UD
 
 	switch topic {
 	case "auth":
-		ap.handleAuth(ctx, decoded, addr)
+		ap.handleAuth(ctx, conn, decoded, addr)
 		return
 	case "disc", "ka":
 		return
@@ -222,7 +220,7 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 	})
 }
 
-func (ap *AuthProxy) handleAuth(ctx context.Context, data string, addr *net.UDPAddr) {
+func (ap *AuthProxy) handleAuth(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) {
 	re := regexp.MustCompile(`^\\auth\\\\pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
 	matches := re.FindStringSubmatch(data)
 
@@ -239,10 +237,10 @@ func (ap *AuthProxy) handleAuth(ctx context.Context, data string, addr *net.UDPA
 		"reqproof": "1",
 	}
 
-	go ap.processAuthRequest(ctx, request, addr)
+	go ap.processAuthRequest(ctx, conn, request, addr)
 }
 
-func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]string, addr *net.UDPAddr) {
+func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
 	gamespyPort := addr.Port
 	server := ap.serversManager.GetOrNew(gamespyPort)
 
@@ -251,14 +249,14 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 
 	if !responseRegex.MatchString(clientResponse) {
 		slog.Error("Client response is not in protocol", "response", clientResponse)
-		ap.sendNotOkay(request, addr)
+		ap.sendNotOkay(conn, request, addr)
 		return
 	}
 
 	state := server.GetState()
 	if state.LicenseKey == "" {
 		slog.Warn("Denied a player: server not ready", "keyhash", clientResponse[:32])
-		ap.sendNotOkay(request, addr)
+		ap.sendNotOkay(conn, request, addr)
 		return
 	}
 
@@ -290,10 +288,10 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 		)
 
 		if accept {
-			ap.sendOkay(request, addr)
+			ap.sendOkay(conn, request, addr)
 		} else {
-			ap.sendNotOkay(request, addr)
-			ap.sendJoinDeniedReport(authResp.RawData, server, reason)
+			ap.sendNotOkay(conn, request, addr)
+			ap.sendJoinDeniedReport(conn, authResp.RawData, server, reason)
 		}
 		return
 	}
@@ -302,19 +300,19 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, request map[string]
 	slog.Error("Error connecting to masterserver. Join not denied.", "error", err)
 }
 
-func (ap *AuthProxy) sendOkay(request map[string]string, addr *net.UDPAddr) {
+func (ap *AuthProxy) sendOkay(conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
 	msg := fmt.Sprintf("\\uok\\\\cd\\%s\\skey\\%s", request["resp"][:32], request["skey"])
 	encoded := protocol.XorGameSpy([]byte(msg))
-	ap.conn.WriteToUDP(encoded, addr)
+	conn.WriteToUDP(encoded, addr)
 }
 
-func (ap *AuthProxy) sendNotOkay(request map[string]string, addr *net.UDPAddr) {
+func (ap *AuthProxy) sendNotOkay(conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
 	msg := fmt.Sprintf("\\unok\\\\cd\\%s\\skey\\%s\\errmsg\\Invalid Session", request["resp"][:32], request["skey"])
 	encoded := protocol.XorGameSpy([]byte(msg))
-	ap.conn.WriteToUDP(encoded, addr)
+	conn.WriteToUDP(encoded, addr)
 }
 
-func (ap *AuthProxy) sendJoinDeniedReport(data map[string]any, server *manager.Server, reason string) {
+func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any, server *manager.Server, reason string) {
 	state := server.GetState()
 	pythonAddr := state.PythonAddr
 	if pythonAddr == nil {
@@ -329,7 +327,7 @@ func (ap *AuthProxy) sendJoinDeniedReport(data map[string]any, server *manager.S
 	}
 
 	msg := append([]byte("\\denied\\\\"), jsonData...)
-	ap.conn.WriteToUDP(msg, pythonAddr)
+	conn.WriteToUDP(msg, pythonAddr)
 }
 
 func (ap *AuthProxy) isRecentRequest(response string) bool {

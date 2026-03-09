@@ -19,8 +19,6 @@ type ServerListProxy struct {
 
 	localIP      string
 	packetFilter *net.IPNet
-
-	conn *net.UDPConn
 }
 
 func NewServerListProxy(
@@ -47,8 +45,6 @@ func (slp *ServerListProxy) Listen(ctx context.Context, port int) error {
 	}
 	defer conn.Close()
 
-	slp.conn = conn
-
 	slog.Info("ServerList Proxy bound", "ip", slp.localIP, "port", port)
 
 	buf := make([]byte, 4096)
@@ -65,19 +61,19 @@ func (slp *ServerListProxy) Listen(ctx context.Context, port int) error {
 			data := make([]byte, n)
 			copy(data, buf[:n])
 
-			go slp.handlePacket(data, remoteAddr)
+			go slp.handlePacket(conn, data, remoteAddr)
 		}
 	}
 }
 
-func (slp *ServerListProxy) handlePacket(data []byte, addr *net.UDPAddr) {
+func (slp *ServerListProxy) handlePacket(conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
 	if !slp.packetFilter.Contains(addr.IP) {
 		return
 	}
 
 	if len(data) == 11 && string(data) == "\t\x00\x00\x00\x00battlefield2\x00" {
 		response := []byte("\xfe\xfd\x09\x00\x00\x00\x00")
-		_, err := slp.conn.WriteToUDP(response, addr)
+		_, err := conn.WriteToUDP(response, addr)
 		if err != nil {
 			slog.Error("Error sending server list response", "error", err)
 		}
