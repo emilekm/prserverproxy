@@ -1,4 +1,4 @@
-package manager
+package managers
 
 import (
 	"encoding/json"
@@ -12,10 +12,21 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/api"
 )
 
+// ServerInfo is used by ServersManager and AuthProxy for activity checks and auth validation.
+type ServerInfo struct {
+	LicenseKey     string
+	HostPort       string
+	Version        string
+	Mod            string
+	AllowVACBanned bool
+	MinimumTrust   int
+}
+
 type ServerState struct {
+	ServerInfo
+
 	PythonAddr *net.UDPAddr
 	Players    []json.RawMessage
-	LicenseKey string
 	ServerIP   string
 
 	// Raw maps forwarded verbatim to the API.
@@ -23,13 +34,7 @@ type ServerState struct {
 	Config     map[string]any
 
 	// Typed fields extracted from Properties/Config that Go code actually reads.
-	HostPort       string
-	Hostname       string
-	NumPlayers     string
-	Version        string
-	Mod            string
-	AllowVACBanned bool
-	MinimumTrust   int
+	Hostname string
 }
 
 type Server struct {
@@ -52,27 +57,10 @@ func NewServer(port int) *Server {
 	}
 }
 
-// ServerInfo is used by ServersManager and AuthProxy for activity checks and auth validation.
-type ServerInfo struct {
-	LicenseKey     string
-	HostPort       string
-	Version        string
-	Mod            string
-	AllowVACBanned bool
-	MinimumTrust   int
-}
-
 func (s *Server) GetServerInfo() ServerInfo {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return ServerInfo{
-		LicenseKey:     s.state.LicenseKey,
-		HostPort:       s.state.HostPort,
-		Version:        s.state.Version,
-		Mod:            s.state.Mod,
-		AllowVACBanned: s.state.AllowVACBanned,
-		MinimumTrust:   s.state.MinimumTrust,
-	}
+	return s.state.ServerInfo
 }
 
 // UpdatePayload is used by ServersManager to build the API request for a server update.
@@ -140,7 +128,9 @@ func (s *Server) GetLastKeepAlive() time.Time {
 func (s *Server) IsReady() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.ready
+	return s.state.LicenseKey != "" &&
+		s.ready &&
+		s.state.HostPort != ""
 }
 
 func (s *Server) KeepAlive() {
@@ -156,10 +146,9 @@ func (s *Server) ParseInfo(properties map[string]string) {
 	s.state.Properties = properties
 	s.state.HostPort = properties["hostport"]
 	s.state.Hostname = properties["hostname"]
-	s.state.NumPlayers = properties["numplayers"]
 	s.lastKeepAlive = time.Now()
 
-	if s.state.NumPlayers == "0" {
+	if properties["numplayers"] == "0" {
 		s.state.Players = make([]json.RawMessage, 0)
 	}
 
@@ -182,8 +171,8 @@ func (s *Server) String() string {
 
 	suffix := ""
 	if s.state.LicenseKey == "" {
-		suffix = "Waiting for server configs..."
+		suffix = " | Waiting for server configs..."
 	}
 
-	return fmt.Sprintf("%s (Game: %s, Query: %d) | %s", name, gamePort, s.port, suffix)
+	return fmt.Sprintf("%s (Game: %s, Query: %d)%s", name, gamePort, s.port, suffix)
 }
