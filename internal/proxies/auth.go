@@ -57,22 +57,6 @@ func NewAuthProxy(
 }
 
 func (ap *AuthProxy) Run(ctx context.Context, port int) error {
-	gerr, ctx := errgroup.WithContext(ctx)
-
-	gerr.Go(func() error {
-		return ap.listen(ctx, port)
-	})
-
-	gerr.Go(func() error {
-		return helpers.RunPeriodicTask(ctx, recentRequestCleanupInterval, func() {
-			ap.pool.cleanup()
-		})
-	})
-
-	return gerr.Wait()
-}
-
-func (ap *AuthProxy) listen(ctx context.Context, port int) error {
 	addr := &net.UDPAddr{
 		IP:   net.ParseIP(ap.localIP),
 		Port: port,
@@ -86,26 +70,43 @@ func (ap *AuthProxy) listen(ctx context.Context, port int) error {
 
 	slog.Info("Auth Proxy bound", "ip", ap.localIP, "port", port)
 
+	gerr, ctx := errgroup.WithContext(ctx)
+	gerr.Go(func() error {
+		<-ctx.Done()
+		conn.Close()
+		return nil
+	})
+
+	gerr.Go(func() error {
+		return ap.listen(ctx, conn)
+	})
+
+	gerr.Go(func() error {
+		return helpers.RunPeriodicTask(ctx, recentRequestCleanupInterval, func() {
+			ap.pool.cleanup()
+		})
+	})
+
+	return gerr.Wait()
+}
+
+func (ap *AuthProxy) listen(ctx context.Context, conn *net.UDPConn) error {
 	buf := make([]byte, 4096)
 	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-			n, remoteAddr, err := conn.ReadFromUDP(buf)
-			if err != nil {
-				continue
-			}
-
-			if !ap.packetFilter.Contains(remoteAddr.IP) {
-				continue
-			}
-
-			data := make([]byte, n)
-			copy(data, buf[:n])
-
-			go ap.handlePacket(ctx, conn, data, remoteAddr)
+		n, remoteAddr, err := conn.ReadFromUDP(buf)
+		if err != nil {
+			slog.Error("Error reading from UDP", "error", err)
+			return err
 		}
+
+		if !ap.packetFilter.Contains(remoteAddr.IP) {
+			continue
+		}
+
+		data := make([]byte, n)
+		copy(data, buf[:n])
+
+		go ap.handlePacket(ctx, conn, data, remoteAddr)
 	}
 }
 

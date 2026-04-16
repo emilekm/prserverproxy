@@ -9,6 +9,7 @@ import (
 
 	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
+	"golang.org/x/sync/errgroup"
 )
 
 var (
@@ -47,6 +48,22 @@ func (p *ServerListProxy) Listen(ctx context.Context, port int) error {
 
 	slog.Info("ServerList Proxy bound", "ip", p.localIP, "port", port)
 
+	gerr, ctx := errgroup.WithContext(ctx)
+
+	gerr.Go(func() error {
+		<-ctx.Done()
+		conn.Close()
+		return nil
+	})
+
+	gerr.Go(func() error {
+		return p.listen(ctx, conn)
+	})
+
+	return gerr.Wait()
+}
+
+func (p *ServerListProxy) listen(ctx context.Context, conn *net.UDPConn) error {
 	buf := make([]byte, 4096)
 	for {
 		select {
@@ -56,7 +73,7 @@ func (p *ServerListProxy) Listen(ctx context.Context, port int) error {
 			n, remoteAddr, err := conn.ReadFromUDP(buf)
 			if err != nil {
 				slog.Error("Error reading from UDP", "error", err)
-				continue
+				return err
 			}
 
 			if !p.filter.Contains(remoteAddr.IP) {

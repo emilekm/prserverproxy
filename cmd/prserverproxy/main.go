@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"net"
 	"os"
+	"os/signal"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
@@ -31,6 +33,9 @@ func main() {
 }
 
 func run() error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+
 	bindTo := flag.String("bindto", "127.0.0.1", "Bind to this interface")
 	packetFilter := flag.String("packetfilter", "", "Only accept packets from this subnet")
 	flag.Parse()
@@ -44,6 +49,16 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("invalid packet filter subnet: %w", err)
 	}
+
+	bindIP := net.ParseIP(*bindTo)
+	if bindIP == nil {
+		return fmt.Errorf("invalid bind address: %s", *bindTo)
+	}
+
+	if !ipNet.Contains(bindIP) {
+		return fmt.Errorf("bind address %s is not within packet filter subnet %s", *bindTo, filterNet)
+	}
+
 	apiClient := api.NewClient(apiClientTimeout)
 
 	playersManager, err := managers.NewPlayerManager(apiClient)
@@ -55,7 +70,7 @@ func run() error {
 	serverListProxy := proxies.NewServerListProxy(serversManager, *bindTo, ipNet)
 	authProxy := proxies.NewAuthProxy(playersManager, serversManager, *bindTo, ipNet)
 
-	gerr, ctx := errgroup.WithContext(context.Background())
+	gerr, ctx := errgroup.WithContext(ctx)
 	gerr.Go(func() error {
 		return playersManager.Run(ctx)
 	})
@@ -69,5 +84,14 @@ func run() error {
 		return authProxy.Run(ctx, authProxyPort)
 	})
 
-	return gerr.Wait()
+	err = gerr.Wait()
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return err
+	}
+
+	return nil
+
 }
