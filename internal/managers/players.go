@@ -47,11 +47,11 @@ type ValidationResult struct {
 func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *PlayerAuthRequest, info ServerInfo) (*ValidationResult, error) {
 	authResp, err := pm.apiClient.ValidateSession(ctx, playerAuth)
 	if err != nil {
-		pm.AddPlayerMSError(playerAuth.KeyHash)
+		pm.addPlayerMSError(playerAuth.KeyHash)
 		return nil, fmt.Errorf("API validation failed: %w", err)
 	}
 
-	allow, reason := pm.AddPlayerAndCheckPoints(authResp, info.AllowVACBanned, info.MinimumTrust)
+	allow, reason := pm.addPlayerAndCheckPoints(authResp, info.AllowVACBanned, info.MinimumTrust)
 
 	result := &ValidationResult{
 		Allow: allow,
@@ -75,11 +75,11 @@ func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
 	return json.Marshal(player)
 }
 
-func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
+func (pm *PlayerManager) addPlayerMSError(keyHash string) {
 	pm.knownPlayers.LoadOrStore(keyHash, NewPlayerMSError(keyHash))
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, allowVACBanned bool, minimumTrust int) (bool, string) {
+func (pm *PlayerManager) addPlayerAndCheckPoints(playerData *api.AuthResponse, allowVACBanned bool, minimumTrust int) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
@@ -102,17 +102,7 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, a
 }
 
 func (pm *PlayerManager) Run(ctx context.Context) error {
-	ticker := time.NewTicker(playerCacheTimeout)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-			pm.cleanupOldPlayers()
-		}
-	}
+	return runPeriodicTask(ctx, playerCacheTimeout, pm.cleanupOldPlayers)
 }
 
 func (pm *PlayerManager) cleanupOldPlayers() {

@@ -49,32 +49,16 @@ func (sm *ServersManager) Run(ctx context.Context) error {
 	gerr, ctx := errgroup.WithContext(ctx)
 
 	gerr.Go(func() error {
-		ticker := time.NewTicker(statusUpdateInterval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-ticker.C:
-				sm.cleanupStaleServers()
-				sm.printStatus()
-			}
-		}
+		return runPeriodicTask(ctx, statusUpdateInterval, func() {
+			sm.cleanupStaleServers()
+			sm.printStatus()
+		})
 	})
 
 	gerr.Go(func() error {
-		ticker := time.NewTicker(masterServerUpdateInterval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-ticker.C:
-				sm.updateMasterServers(ctx)
-			}
-		}
+		return runPeriodicTask(ctx, masterServerUpdateInterval, func() {
+			sm.updateMasterServers(ctx)
+		})
 	})
 
 	return gerr.Wait()
