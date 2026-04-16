@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
-	"github.com/emilekm/go-prserverproxy/internal/managers/servers"
+	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/proxies"
 	"golang.org/x/sync/errgroup"
 )
@@ -45,7 +45,7 @@ func run() error {
 		return fmt.Errorf("invalid packet filter subnet: %w", err)
 	}
 	apiClient := api.NewClient(apiClientTimeout)
-	serversManager := servers.NewServersManager(apiClient)
+	serversManager := managers.NewServersManager(apiClient)
 	serverListProxy := proxies.NewServerListProxy(serversManager, *bindTo, ipNet)
 	authProxy := proxies.NewAuthProxy(*bindTo, ipNet)
 
