@@ -1,7 +1,7 @@
 package proxies
 
 import (
-	"fmt"
+	"errors"
 	"regexp"
 )
 
@@ -9,8 +9,8 @@ var (
 	authPacketRe = regexp.MustCompile(`^\\auth\\\\pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
 	clientRespRe = regexp.MustCompile(`^[0-9a-f]{72}$`)
 
-	errAuthPackerNotParsed     = fmt.Errorf("could not parse auth packet")
-	errClientResponseNotParsed = fmt.Errorf("could not parse client response")
+	errAuthPackerNotParsed     = errors.New("could not parse auth packet")
+	errClientResponseNotParsed = errors.New("could not parse client response")
 )
 
 type response struct {
