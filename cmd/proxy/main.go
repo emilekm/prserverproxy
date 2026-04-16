@@ -45,7 +45,7 @@ func run() error {
 		return fmt.Errorf("invalid packet filter subnet: %w", err)
 	}
 	apiClient := api.NewClient(apiClientTimeout)
-	playersManager, err := managers.NewPlayerManager()
+	playersManager, err := managers.NewPlayerManager(apiClient)
 	if err != nil {
 		return fmt.Errorf("failed to initialize player manager: %w", err)
 	}

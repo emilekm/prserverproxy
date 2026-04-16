@@ -18,17 +18,17 @@ const (
 	activeServerTimeout = 80 * time.Second
 )
 
-type apiClient interface {
+type updateServerApiClient interface {
 	UpdateServerInfo(ctx context.Context, licenseKey string, req *api.ServerInfoRequest) error
 }
 
 type ServersManager struct {
-	apiClient apiClient
+	apiClient updateServerApiClient
 
 	servers sync.Map // map[int]*Server
 }
 
-func NewServersManager(apiClient apiClient) *ServersManager {
+func NewServersManager(apiClient updateServerApiClient) *ServersManager {
 	return &ServersManager{
 		apiClient: apiClient,
 	}

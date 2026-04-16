@@ -25,10 +25,9 @@ const (
 )
 
 type playerManager interface {
+	ValidatePlayer(ctx context.Context, data *managers.PlayerAuthRequest, info managers.ServerInfo) (*managers.ValidationResult, error)
 	GetPlayerData(hash string) (json.RawMessage, error)
 	WhitelistHash(hash string) error
-	AddPlayerAndCheckPoints(data *api.AuthResponse, info managers.ServerInfo) (bool, string)
-	AddPlayerMSError(keyHash string)
 }
 
 type apiClient interface {
@@ -228,7 +227,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		return
 	}
 
-	authReq := &api.AuthRequest{
+	playerAuthReq := &managers.PlayerAuthRequest{
 		IP:              request.IP,
 		ServerToken:     request.Ch,
 		KeyHash:         request.Response.KeyHash,
@@ -238,25 +237,18 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		Mod:             info.Mod,
 	}
 
-	authResp, err := ap.apiClient.ValidateSession(ctx, authReq)
-
-	if err == nil {
-		accept, reason := ap.playerManager.AddPlayerAndCheckPoints(
-			authResp,
-			info,
-		)
-
-		if accept {
-			ap.sendOkay(conn, request, addr)
-		} else {
-			ap.sendNotOkay(conn, request, addr)
-			ap.sendJoinDeniedReport(conn, authResp.RawData, server, reason)
-		}
+	result, err := ap.playerManager.ValidatePlayer(ctx, playerAuthReq, info)
+	if err != nil {
+		slog.Error("Error connecting to masterserver. Join not denied.", "error", err)
 		return
 	}
 
-	ap.playerManager.AddPlayerMSError(request.Response.KeyHash)
-	slog.Error("Error connecting to masterserver. Join not denied.", "error", err)
+	if result.Allow {
+		ap.sendOkay(conn, request, addr)
+	} else {
+		ap.sendNotOkay(conn, request, addr)
+		ap.sendJoinDeniedReport(conn, result.DenyData, server.PythonAddr())
+	}
 }
 
 func (ap *AuthProxy) sendOkay(conn *net.UDPConn, request *authRequest, addr *net.UDPAddr) {
@@ -271,13 +263,12 @@ func (ap *AuthProxy) sendNotOkay(conn *net.UDPConn, request *authRequest, addr *
 	conn.WriteToUDP(encoded, addr)
 }
 
-func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any, server *managers.Server, reason string) {
-	pythonAddr := server.PythonAddr()
+func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any, pythonAddr *net.UDPAddr) {
 	if pythonAddr == nil {
+		slog.Warn("Cannot send join denied report: Python address is nil")
 		return
 	}
 
-	data["denyReason"] = reason
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		slog.Error("Error marshaling denied data", "error", err)

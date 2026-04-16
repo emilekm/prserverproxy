@@ -10,18 +10,26 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/api"
 )
 
+type validateApiClient interface {
+	ValidateSession(ctx context.Context, req *api.AuthRequest) (*api.AuthResponse, error)
+}
+
 const (
 	playerCacheTimeout = 120 * time.Second
 )
 
+type PlayerAuthRequest = api.AuthRequest
+
 type PlayerManager struct {
 	*whitelist
+
+	apiClient validateApiClient
 
 	mu           sync.RWMutex
 	knownPlayers map[string]*Player
 }
 
-func NewPlayerManager() (*PlayerManager, error) {
+func NewPlayerManager(apiClient validateApiClient) (*PlayerManager, error) {
 	wl, err := newWhitelist("whitelist.txt", "whitelistnames.txt")
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize whitelist: %w", err)
@@ -29,8 +37,35 @@ func NewPlayerManager() (*PlayerManager, error) {
 
 	return &PlayerManager{
 		whitelist:    wl,
+		apiClient:    apiClient,
 		knownPlayers: make(map[string]*Player),
 	}, nil
+}
+
+type ValidationResult struct {
+	Allow    bool
+	DenyData map[string]any
+}
+
+func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *PlayerAuthRequest, info ServerInfo) (*ValidationResult, error) {
+	authResp, err := pm.apiClient.ValidateSession(ctx, playerAuth)
+	if err != nil {
+		pm.AddPlayerMSError(playerAuth.KeyHash)
+		return nil, fmt.Errorf("API validation failed: %w", err)
+	}
+
+	allow, reason := pm.AddPlayerAndCheckPoints(authResp, info.AllowVACBanned, info.MinimumTrust)
+
+	result := &ValidationResult{
+		Allow: allow,
+	}
+
+	if !allow {
+		result.DenyData = authResp.RawData
+		result.DenyData["denyReason"] = reason
+	}
+
+	return result, nil
 }
 
 func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
@@ -56,7 +91,7 @@ func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
 	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverInfo ServerInfo) (bool, string) {
+func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, allowVACBanned bool, minimumTrust int) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
@@ -69,12 +104,12 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, s
 		return true, "Whitelisted"
 	}
 
-	if player.VACBanned && !serverInfo.AllowVACBanned {
+	if player.VACBanned && !allowVACBanned {
 		return false, "Vac Banned"
 	}
 
-	if player.TrustLevel < serverInfo.MinimumTrust {
-		return false, fmt.Sprintf("Low trust. has: %d, required %d", player.TrustLevel, serverInfo.MinimumTrust)
+	if player.TrustLevel < minimumTrust {
+		return false, fmt.Sprintf("Low trust. has: %d, required %d", player.TrustLevel, minimumTrust)
 	}
 
 	return true, ""
