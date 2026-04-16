@@ -10,7 +10,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
@@ -36,12 +35,10 @@ type AuthProxy struct {
 	playerManager  playerManager
 	serversManager serversManager
 
-	localIP           string
-	packetFilter      *net.IPNet
-	maxRecentRequests int
+	localIP      string
+	packetFilter *net.IPNet
 
-	recentRequests   map[string]time.Time
-	recentRequestsMu sync.Mutex
+	pool *requestsPool
 }
 
 func NewAuthProxy(
@@ -51,12 +48,11 @@ func NewAuthProxy(
 	packetFilter *net.IPNet,
 ) *AuthProxy {
 	return &AuthProxy{
-		playerManager:     playerManager,
-		serversManager:    serversManager,
-		localIP:           localIP,
-		packetFilter:      packetFilter,
-		maxRecentRequests: 16,
-		recentRequests:    make(map[string]time.Time),
+		playerManager:  playerManager,
+		serversManager: serversManager,
+		localIP:        localIP,
+		packetFilter:   packetFilter,
+		pool:           newRequestsPool(recentRequestTimeout, 16),
 	}
 }
 
@@ -69,9 +65,7 @@ func (ap *AuthProxy) Run(ctx context.Context, port int) error {
 
 	gerr.Go(func() error {
 		return helpers.RunPeriodicTask(ctx, recentRequestCleanupInterval, func() {
-			ap.recentRequestsMu.Lock()
-			ap.cleanupExpiredRequests()
-			ap.recentRequestsMu.Unlock()
+			ap.pool.cleanup()
 		})
 	})
 
@@ -236,7 +230,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		return
 	}
 
-	if ap.checkAndAddRecentRequest(request.Resp) {
+	if ap.pool.checkAndAdd(request.Resp) {
 		return
 	}
 
@@ -290,29 +284,6 @@ func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any
 
 	msg := append([]byte("\\denied\\\\"), jsonData...)
 	conn.WriteToUDP(msg, pythonAddr)
-}
-
-func (ap *AuthProxy) checkAndAddRecentRequest(response string) (duplicate bool) {
-	ap.recentRequestsMu.Lock()
-	defer ap.recentRequestsMu.Unlock()
-
-	if _, exists := ap.recentRequests[response]; exists {
-		return true
-	}
-	ap.recentRequests[response] = time.Now()
-	if len(ap.recentRequests) > ap.maxRecentRequests*2 {
-		ap.cleanupExpiredRequests()
-	}
-	return false
-}
-
-func (ap *AuthProxy) cleanupExpiredRequests() {
-	cutoff := time.Now().Add(-recentRequestTimeout)
-	for key, timestamp := range ap.recentRequests {
-		if timestamp.Before(cutoff) {
-			delete(ap.recentRequests, key)
-		}
-	}
 }
 
 func splitPacket(data []byte) (topic, payload string) {

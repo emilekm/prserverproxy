@@ -3,6 +3,8 @@ package proxies
 import (
 	"errors"
 	"regexp"
+	"sync"
+	"time"
 )
 
 var (
@@ -51,4 +53,51 @@ func parseAuthRequest(data []byte) (*authRequest, error) {
 	}
 
 	return r, nil
+}
+
+type requestsPool struct {
+	requests    map[string]time.Time
+	timeout     time.Duration
+	maxRequests int
+	mutex       sync.Mutex
+}
+
+func newRequestsPool(timeout time.Duration, maxRequests int) *requestsPool {
+	return &requestsPool{
+		requests:    make(map[string]time.Time),
+		timeout:     timeout,
+		maxRequests: maxRequests,
+	}
+}
+
+func (rp *requestsPool) checkAndAdd(key string) bool {
+	rp.mutex.Lock()
+	defer rp.mutex.Unlock()
+
+	if _, exists := rp.requests[key]; exists {
+		return true
+	}
+
+	rp.requests[key] = time.Now()
+
+	if len(rp.requests) > rp.maxRequests*2 {
+		rp.cleanupLocked()
+	}
+
+	return false
+}
+
+func (rp *requestsPool) cleanup() {
+	rp.mutex.Lock()
+	defer rp.mutex.Unlock()
+	rp.cleanupLocked()
+}
+
+func (rp *requestsPool) cleanupLocked() {
+	cutoff := time.Now().Add(-rp.timeout)
+	for key, timestamp := range rp.requests {
+		if timestamp.Before(cutoff) {
+			delete(rp.requests, key)
+		}
+	}
 }
