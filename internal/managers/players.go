@@ -33,10 +33,10 @@ func NewPlayerManager() (*PlayerManager, error) {
 	}, nil
 }
 
-func (w *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
-	w.mu.RLock()
-	player, exists := w.knownPlayers[hash]
-	w.mu.RUnlock()
+func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
+	pm.mu.RLock()
+	player, exists := pm.knownPlayers[hash]
+	pm.mu.RUnlock()
 
 	if !exists {
 		player = &Player{KeyHash: hash, Known: false}
@@ -45,25 +45,25 @@ func (w *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
 	return json.Marshal(player)
 }
 
-func (w *PlayerManager) AddPlayerMSError(keyHash string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
 
-	if _, exists := w.knownPlayers[keyHash]; exists {
+	if _, exists := pm.knownPlayers[keyHash]; exists {
 		return
 	}
 
-	w.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
+	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
 }
 
-func (w *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverInfo ServerInfo) (bool, string) {
-	isWhitelisted := w.IsWhitelisted(playerData.KeyHash, playerData.Name)
+func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, serverInfo ServerInfo) (bool, string) {
+	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
 
-	w.mu.Lock()
-	w.knownPlayers[playerData.KeyHash] = player
-	w.mu.Unlock()
+	pm.mu.Lock()
+	pm.knownPlayers[playerData.KeyHash] = player
+	pm.mu.Unlock()
 
 	if isWhitelisted {
 		return true, "Whitelisted"
@@ -80,7 +80,7 @@ func (w *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, se
 	return true, ""
 }
 
-func (w *PlayerManager) Run(ctx context.Context) error {
+func (pm *PlayerManager) Run(ctx context.Context) error {
 	ticker := time.NewTicker(playerCacheTimeout)
 	defer ticker.Stop()
 
@@ -89,19 +89,19 @@ func (w *PlayerManager) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			w.cleanupOldPlayers()
+			pm.cleanupOldPlayers()
 		}
 	}
 }
 
-func (w *PlayerManager) cleanupOldPlayers() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+func (pm *PlayerManager) cleanupOldPlayers() {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
 
 	cutoff := time.Now().Add(-playerCacheTimeout)
-	for hash, player := range w.knownPlayers {
+	for hash, player := range pm.knownPlayers {
 		if player.DataTime.Before(cutoff) {
-			delete(w.knownPlayers, hash)
+			delete(pm.knownPlayers, hash)
 		}
 	}
 }

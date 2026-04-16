@@ -67,7 +67,7 @@ func (w *whitelist) IsNameWhitelisted(name string) bool {
 	return ok
 }
 
-func (w *whitelist) AddHash(hash string) error {
+func (w *whitelist) WhitelistHash(hash string) error {
 	hash = strings.ToLower(strings.TrimSpace(hash))
 	if hash == "" {
 		return nil

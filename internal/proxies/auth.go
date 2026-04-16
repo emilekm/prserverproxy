@@ -1,12 +1,13 @@
 package proxies
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,14 +24,9 @@ const (
 	playerDataTopic = "playerdata"
 )
 
-var (
-	authPacketRe = regexp.MustCompile(`^\\auth\\\\pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
-	clientRespRe = regexp.MustCompile(`^[0-9a-f]{72}$`)
-)
-
 type playerManager interface {
 	GetPlayerData(hash string) (json.RawMessage, error)
-	AddToWhitelist(hash string) error
+	WhitelistHash(hash string) error
 	AddPlayerAndCheckPoints(data *api.AuthResponse, info managers.ServerInfo) (bool, string)
 	AddPlayerMSError(keyHash string)
 }
@@ -108,10 +104,9 @@ func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
 }
 
 func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
-	dataStr := string(data)
-	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
+	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", data)
 
-	topic, payload := splitPacket(dataStr)
+	topic, payload := splitPacket(data)
 
 	switch topic {
 	case playerDataTopic:
@@ -125,7 +120,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 		conn.WriteToUDP(packet, addr)
 		return
 	case "addwhitelist":
-		if err := ap.playerManager.AddToWhitelist(payload); err != nil {
+		if err := ap.playerManager.WhitelistHash(payload); err != nil {
 			slog.Error("Error adding to whitelist", "error", err)
 		}
 		return
@@ -143,25 +138,13 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 
 	switch topic {
 	case "auth":
-		matches := authPacketRe.FindStringSubmatch(decoded)
-		if matches == nil {
-			slog.Warn("Could not parse auth request", "data", decoded)
-			return
-		}
-		request := map[string]string{
-			"ch":       matches[2],
-			"resp":     matches[3],
-			"ip":       matches[4],
-			"skey":     matches[5],
-			"reqproof": "1",
-		}
-		ap.processAuthRequest(ctx, conn, request, addr)
+		ap.processAuthRequest(ctx, conn, decoded, addr)
 		return
 	case "disc", "ka":
 		return
 	}
 
-	slog.Warn("Unknown auth message", "message", dataStr)
+	slog.Warn("Unknown auth message", "message", decoded)
 }
 
 func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
@@ -219,39 +202,38 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 	server.SetPlayers(players, addr)
 }
 
-func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
+func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
+	request, err := parseAuthRequest(data)
+	if err != nil {
+		if errors.Is(err, errAuthPackerNotParsed) {
+			slog.Warn("Could not parse auth request", "data", data, "error", err)
+		} else if errors.Is(err, errClientResponseNotParsed) {
+			slog.Error("Error parsing client response", "error", err)
+			ap.sendNotOkay(conn, request, addr)
+		}
+		return
+	}
+
 	gamespyPort := addr.Port
 	server := ap.serversManager.GetOrNew(gamespyPort)
 
-	clientResponse := request["resp"]
-
-	if !clientRespRe.MatchString(clientResponse) {
-		slog.Error("Client response is not in protocol", "response", clientResponse)
-		ap.sendNotOkay(conn, request, addr)
-		return
-	}
-
 	info := server.GetServerInfo()
 	if info.LicenseKey == "" {
-		slog.Warn("Denied a player: server not ready", "keyhash", clientResponse[:32])
+		slog.Warn("Denied a player: server not ready", "keyhash", request.Response.KeyHash, "serverPort", gamespyPort)
 		ap.sendNotOkay(conn, request, addr)
 		return
 	}
 
-	if ap.checkAndAddRecentRequest(clientResponse) {
+	if ap.checkAndAddRecentRequest(request.Resp) {
 		return
 	}
 
-	keyHash := clientResponse[:32]
-	clientToken := clientResponse[32:40]
-	validationToken := clientResponse[40:72]
-
 	authReq := &api.AuthRequest{
-		IP:              request["ip"],
-		ServerToken:     request["ch"],
-		KeyHash:         keyHash,
-		ClientToken:     clientToken,
-		ValidationToken: validationToken,
+		IP:              request.IP,
+		ServerToken:     request.Ch,
+		KeyHash:         request.Response.KeyHash,
+		ClientToken:     request.Response.ClientToken,
+		ValidationToken: request.Response.ValidationToken,
 		Version:         info.Version,
 		Mod:             info.Mod,
 	}
@@ -273,18 +255,18 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		return
 	}
 
-	ap.playerManager.AddPlayerMSError(keyHash)
+	ap.playerManager.AddPlayerMSError(request.Response.KeyHash)
 	slog.Error("Error connecting to masterserver. Join not denied.", "error", err)
 }
 
-func (ap *AuthProxy) sendOkay(conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
-	msg := fmt.Sprintf("\\uok\\\\cd\\%s\\skey\\%s", request["resp"][:32], request["skey"])
+func (ap *AuthProxy) sendOkay(conn *net.UDPConn, request *authRequest, addr *net.UDPAddr) {
+	msg := fmt.Sprintf("\\uok\\\\cd\\%s\\skey\\%s", request.Response.KeyHash, request.SKey)
 	encoded := protocol.XorGameSpy([]byte(msg))
 	conn.WriteToUDP(encoded, addr)
 }
 
-func (ap *AuthProxy) sendNotOkay(conn *net.UDPConn, request map[string]string, addr *net.UDPAddr) {
-	msg := fmt.Sprintf("\\unok\\\\cd\\%s\\skey\\%s\\errmsg\\Invalid Session", request["resp"][:32], request["skey"])
+func (ap *AuthProxy) sendNotOkay(conn *net.UDPConn, request *authRequest, addr *net.UDPAddr) {
+	msg := fmt.Sprintf("\\unok\\\\cd\\%s\\skey\\%s\\errmsg\\Invalid Session", request.Response.KeyHash, request.SKey)
 	encoded := protocol.XorGameSpy([]byte(msg))
 	conn.WriteToUDP(encoded, addr)
 }
@@ -345,11 +327,11 @@ func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
 	}
 }
 
-func splitPacket(data string) (topic, payload string) {
-	parts := strings.SplitN(data, `\\`, 2)
-	topic = strings.TrimPrefix(parts[0], `\`)
+func splitPacket(data []byte) (topic, payload string) {
+	parts := bytes.SplitN(data, []byte(`\\`), 2)
+	topic = string(bytes.TrimPrefix(parts[0], []byte(`\`)))
 	if len(parts) == 2 {
-		payload = parts[1]
+		payload = string(parts[1])
 	}
 	return topic, payload
 }

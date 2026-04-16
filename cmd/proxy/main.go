@@ -45,11 +45,18 @@ func run() error {
 		return fmt.Errorf("invalid packet filter subnet: %w", err)
 	}
 	apiClient := api.NewClient(apiClientTimeout)
+	playersManager, err := managers.NewPlayerManager()
+	if err != nil {
+		return fmt.Errorf("failed to initialize player manager: %w", err)
+	}
 	serversManager := managers.NewServersManager(apiClient)
 	serverListProxy := proxies.NewServerListProxy(serversManager, *bindTo, ipNet)
-	authProxy := proxies.NewAuthProxy(*bindTo, ipNet)
+	authProxy := proxies.NewAuthProxy(playersManager, serversManager, apiClient, *bindTo, ipNet)
 
 	gerr, ctx := errgroup.WithContext(context.Background())
+	gerr.Go(func() error {
+		return playersManager.Run(ctx)
+	})
 	gerr.Go(func() error {
 		return serversManager.Run(ctx)
 	})
