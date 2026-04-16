@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
+	syncmap "github.com/zolstein/sync-map"
 )
 
 type validateApiClient interface {
@@ -22,11 +22,8 @@ type PlayerAuthRequest = api.AuthRequest
 
 type PlayerManager struct {
 	*whitelist
-
-	apiClient validateApiClient
-
-	mu           sync.RWMutex
-	knownPlayers map[string]*Player
+	apiClient    validateApiClient
+	knownPlayers *syncmap.Map[string, *Player]
 }
 
 func NewPlayerManager(apiClient validateApiClient) (*PlayerManager, error) {
@@ -38,7 +35,7 @@ func NewPlayerManager(apiClient validateApiClient) (*PlayerManager, error) {
 	return &PlayerManager{
 		whitelist:    wl,
 		apiClient:    apiClient,
-		knownPlayers: make(map[string]*Player),
+		knownPlayers: &syncmap.Map[string, *Player]{},
 	}, nil
 }
 
@@ -69,11 +66,9 @@ func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *PlayerA
 }
 
 func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
-	pm.mu.RLock()
-	player, exists := pm.knownPlayers[hash]
-	pm.mu.RUnlock()
-
-	if !exists {
+	var player *Player
+	var exists bool
+	if player, exists = pm.knownPlayers.Load(hash); !exists {
 		player = &Player{KeyHash: hash, Known: false}
 	}
 
@@ -81,14 +76,7 @@ func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
 }
 
 func (pm *PlayerManager) AddPlayerMSError(keyHash string) {
-	pm.mu.Lock()
-	defer pm.mu.Unlock()
-
-	if _, exists := pm.knownPlayers[keyHash]; exists {
-		return
-	}
-
-	pm.knownPlayers[keyHash] = NewPlayerMSError(keyHash)
+	pm.knownPlayers.LoadOrStore(keyHash, NewPlayerMSError(keyHash))
 }
 
 func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, allowVACBanned bool, minimumTrust int) (bool, string) {
@@ -96,9 +84,7 @@ func (pm *PlayerManager) AddPlayerAndCheckPoints(playerData *api.AuthResponse, a
 
 	player := NewPlayer(playerData, isWhitelisted)
 
-	pm.mu.Lock()
-	pm.knownPlayers[playerData.KeyHash] = player
-	pm.mu.Unlock()
+	pm.knownPlayers.Store(playerData.KeyHash, player)
 
 	if isWhitelisted {
 		return true, "Whitelisted"
@@ -130,13 +116,7 @@ func (pm *PlayerManager) Run(ctx context.Context) error {
 }
 
 func (pm *PlayerManager) cleanupOldPlayers() {
-	pm.mu.Lock()
-	defer pm.mu.Unlock()
-
-	cutoff := time.Now().Add(-playerCacheTimeout)
-	for hash, player := range pm.knownPlayers {
-		if player.DataTime.Before(cutoff) {
-			delete(pm.knownPlayers, hash)
-		}
-	}
+	cleanupStaleMapEntries(pm.knownPlayers, playerCacheTimeout, func(p *Player) time.Time {
+		return p.DataTime
+	})
 }

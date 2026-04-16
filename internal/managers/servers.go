@@ -3,10 +3,10 @@ package managers
 import (
 	"context"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
+	syncmap "github.com/zolstein/sync-map"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -25,18 +25,19 @@ type updateServerApiClient interface {
 type ServersManager struct {
 	apiClient updateServerApiClient
 
-	servers sync.Map // map[int]*Server
+	servers *syncmap.Map[int, *Server]
 }
 
 func NewServersManager(apiClient updateServerApiClient) *ServersManager {
 	return &ServersManager{
 		apiClient: apiClient,
+		servers:   &syncmap.Map[int, *Server]{},
 	}
 }
 
 func (sm *ServersManager) GetOrNew(port int) *Server {
 	if server, ok := sm.servers.Load(port); ok {
-		return server.(*Server)
+		return server
 	}
 
 	server := NewServer(port)
@@ -80,27 +81,20 @@ func (sm *ServersManager) Run(ctx context.Context) error {
 }
 
 func (sm *ServersManager) cleanupStaleServers() {
-	cutoff := time.Now().Add(-staleServerTimeout)
-
-	sm.servers.Range(func(key, value any) bool {
-		if value.(*Server).GetLastKeepAlive().Before(cutoff) {
-			sm.servers.Delete(key)
-		}
-
-		return true
+	cleanupStaleMapEntries(sm.servers, staleServerTimeout, func(s *Server) time.Time {
+		return s.GetLastKeepAlive()
 	})
 }
 
 func (sm *ServersManager) printStatus() {
-	sm.servers.Range(func(key, value any) bool {
-		slog.Info("Server status", "info", value.(*Server).String())
+	sm.servers.Range(func(key int, server *Server) bool {
+		slog.Info("Server status", "info", server.String())
 		return true
 	})
 }
 
 func (sm *ServersManager) updateMasterServers(ctx context.Context) {
-	sm.servers.Range(func(key, value any) bool {
-		server := value.(*Server)
+	sm.servers.Range(func(key int, server *Server) bool {
 		cutoff := time.Now().Add(-activeServerTimeout)
 		if server.GetLastKeepAlive().After(cutoff) && server.IsReady() {
 			licenseKey, req := server.ToAPIRequest()
