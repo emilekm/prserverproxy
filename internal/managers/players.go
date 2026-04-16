@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/helpers"
 	syncmap "github.com/zolstein/sync-map"
 )
 
@@ -102,11 +103,11 @@ func (pm *PlayerManager) addPlayerAndCheckPoints(playerData *api.AuthResponse, a
 }
 
 func (pm *PlayerManager) Run(ctx context.Context) error {
-	return runPeriodicTask(ctx, playerCacheTimeout, pm.cleanupOldPlayers)
+	return helpers.RunPeriodicTask(ctx, playerCacheTimeout, pm.cleanupOldPlayers)
 }
 
 func (pm *PlayerManager) cleanupOldPlayers() {
-	cleanupStaleMapEntries(pm.knownPlayers, playerCacheTimeout, func(p *Player) time.Time {
+	helpers.CleanupStaleMapEntries(pm.knownPlayers, playerCacheTimeout, func(p *Player) time.Time {
 		return p.DataTime
 	})
 }

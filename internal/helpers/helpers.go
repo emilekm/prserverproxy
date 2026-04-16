@@ -1,4 +1,4 @@
-package managers
+package helpers
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 
 type lastKeepAliveProvider[V any] = func(V) time.Time
 
-func cleanupStaleMapEntries[K comparable, V any](m *syncmap.Map[K, V], timeout time.Duration, getLastKeepAlive lastKeepAliveProvider[V]) {
+func CleanupStaleMapEntries[K comparable, V any](m *syncmap.Map[K, V], timeout time.Duration, getLastKeepAlive lastKeepAliveProvider[V]) {
 	cutoff := time.Now().Add(-timeout)
 
 	m.Range(func(key K, value V) bool {
@@ -22,7 +22,7 @@ func cleanupStaleMapEntries[K comparable, V any](m *syncmap.Map[K, V], timeout t
 	})
 }
 
-func runPeriodicTask(ctx context.Context, interval time.Duration, task func()) error {
+func RunPeriodicTask(ctx context.Context, interval time.Duration, task func()) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 

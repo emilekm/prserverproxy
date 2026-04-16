@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/helpers"
 	syncmap "github.com/zolstein/sync-map"
 	"golang.org/x/sync/errgroup"
 )
@@ -49,14 +50,14 @@ func (sm *ServersManager) Run(ctx context.Context) error {
 	gerr, ctx := errgroup.WithContext(ctx)
 
 	gerr.Go(func() error {
-		return runPeriodicTask(ctx, statusUpdateInterval, func() {
+		return helpers.RunPeriodicTask(ctx, statusUpdateInterval, func() {
 			sm.cleanupStaleServers()
 			sm.printStatus()
 		})
 	})
 
 	gerr.Go(func() error {
-		return runPeriodicTask(ctx, masterServerUpdateInterval, func() {
+		return helpers.RunPeriodicTask(ctx, masterServerUpdateInterval, func() {
 			sm.updateMasterServers(ctx)
 		})
 	})
@@ -65,7 +66,7 @@ func (sm *ServersManager) Run(ctx context.Context) error {
 }
 
 func (sm *ServersManager) cleanupStaleServers() {
-	cleanupStaleMapEntries(sm.servers, staleServerTimeout, func(s *Server) time.Time {
+	helpers.CleanupStaleMapEntries(sm.servers, staleServerTimeout, func(s *Server) time.Time {
 		return s.GetLastKeepAlive()
 	})
 }

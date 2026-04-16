@@ -13,13 +13,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/emilekm/go-prserverproxy/internal/helpers"
 	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 	"golang.org/x/sync/errgroup"
 )
 
 const (
-	recentRequestTimeout = 30 * time.Second
+	recentRequestTimeout         = 30 * time.Second
+	recentRequestCleanupInterval = 30 * time.Second
 
 	playerDataTopic = "playerdata"
 )
@@ -66,8 +68,11 @@ func (ap *AuthProxy) Run(ctx context.Context, port int) error {
 	})
 
 	gerr.Go(func() error {
-		ap.cleanupRecentRequests(ctx)
-		return nil
+		return helpers.RunPeriodicTask(ctx, recentRequestCleanupInterval, func() {
+			ap.recentRequestsMu.Lock()
+			ap.cleanupExpiredRequests()
+			ap.recentRequestsMu.Unlock()
+		})
 	})
 
 	return gerr.Wait()
@@ -306,22 +311,6 @@ func (ap *AuthProxy) cleanupExpiredRequests() {
 	for key, timestamp := range ap.recentRequests {
 		if timestamp.Before(cutoff) {
 			delete(ap.recentRequests, key)
-		}
-	}
-}
-
-func (ap *AuthProxy) cleanupRecentRequests(ctx context.Context) {
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			ap.recentRequestsMu.Lock()
-			ap.cleanupExpiredRequests()
-			ap.recentRequestsMu.Unlock()
 		}
 	}
 }
