@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
 	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -30,14 +30,9 @@ type playerManager interface {
 	WhitelistHash(hash string) error
 }
 
-type apiClient interface {
-	ValidateSession(ctx context.Context, req *api.AuthRequest) (*api.AuthResponse, error)
-}
-
 type AuthProxy struct {
 	playerManager  playerManager
 	serversManager serversManager
-	apiClient      apiClient
 
 	localIP           string
 	packetFilter      *net.IPNet
@@ -50,14 +45,12 @@ type AuthProxy struct {
 func NewAuthProxy(
 	playerManager playerManager,
 	serversManager serversManager,
-	apiClient apiClient,
 	localIP string,
 	packetFilter *net.IPNet,
 ) *AuthProxy {
 	return &AuthProxy{
 		playerManager:     playerManager,
 		serversManager:    serversManager,
-		apiClient:         apiClient,
 		localIP:           localIP,
 		packetFilter:      packetFilter,
 		maxRecentRequests: 16,
@@ -65,7 +58,22 @@ func NewAuthProxy(
 	}
 }
 
-func (ap *AuthProxy) Listen(ctx context.Context, port int) error {
+func (ap *AuthProxy) Run(ctx context.Context, port int) error {
+	gerr, ctx := errgroup.WithContext(ctx)
+
+	gerr.Go(func() error {
+		return ap.listen(ctx, port)
+	})
+
+	gerr.Go(func() error {
+		ap.cleanupRecentRequests(ctx)
+		return nil
+	})
+
+	return gerr.Wait()
+}
+
+func (ap *AuthProxy) listen(ctx context.Context, port int) error {
 	addr := &net.UDPAddr{
 		IP:   net.ParseIP(ap.localIP),
 		Port: port,
