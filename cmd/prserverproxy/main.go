@@ -2,20 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"os"
 	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/api"
-	"github.com/emilekm/go-prserverproxy/internal/auth"
-	"github.com/emilekm/go-prserverproxy/internal/manager"
-	"github.com/emilekm/go-prserverproxy/internal/serverlist"
+	"github.com/emilekm/go-prserverproxy/internal/managers"
+	"github.com/emilekm/go-prserverproxy/internal/proxies"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -28,24 +26,19 @@ const (
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		slog.Error("Error running proxy", "error", err)
 		os.Exit(1)
 	}
+	slog.Info("Proxy exited successfully")
 }
 
 func run() error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+
 	bindTo := flag.String("bindto", "127.0.0.1", "Bind to this interface")
 	packetFilter := flag.String("packetfilter", "", "Only accept packets from this subnet")
 	flag.Parse()
-
-	logFile, err := os.OpenFile("proxylog.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
-	if err != nil {
-		return fmt.Errorf("failed to open log file: %w", err)
-	}
-	defer logFile.Close()
-
-	logger := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stdout, logFile), nil))
-	slog.SetDefault(logger)
 
 	filterNet := *packetFilter
 	if filterNet == "" {
@@ -66,62 +59,39 @@ func run() error {
 		return fmt.Errorf("bind address %s is not within packet filter subnet %s", *bindTo, filterNet)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
 	apiClient := api.NewClient(apiClientTimeout)
-	serversManager := manager.NewServersManager(apiClient)
-	playerManager, err := manager.NewPlayerManager()
+
+	playersManager, err := managers.NewPlayerManager(apiClient)
 	if err != nil {
 		return fmt.Errorf("failed to initialize player manager: %w", err)
 	}
+	serversManager := managers.NewServersManager(apiClient)
 
-	authProxy := auth.NewAuthProxy(
-		playerManager,
-		serversManager,
-		apiClient,
-		*bindTo,
-		ipNet,
-	)
+	serverListProxy := proxies.NewServerListProxy(serversManager, *bindTo, ipNet)
+	authProxy := proxies.NewAuthProxy(playersManager, serversManager, *bindTo, ipNet)
 
-	serverListProxy := serverlist.NewServerListProxy(
-		serversManager,
-		*bindTo,
-		ipNet,
-	)
-
-	g, ctx := errgroup.WithContext(ctx)
-
-	g.Go(func() error {
-		return authProxy.Listen(ctx, authProxyPort)
+	gerr, ctx := errgroup.WithContext(ctx)
+	gerr.Go(func() error {
+		return playersManager.Run(ctx)
 	})
-
-	g.Go(func() error {
-		return serverListProxy.Listen(ctx, serverListProxyPort)
-	})
-
-	g.Go(func() error {
+	gerr.Go(func() error {
 		return serversManager.Run(ctx)
 	})
-
-	g.Go(func() error {
-		return playerManager.Run(ctx)
+	gerr.Go(func() error {
+		return serverListProxy.Listen(ctx, serverListProxyPort)
+	})
+	gerr.Go(func() error {
+		return authProxy.Run(ctx, authProxyPort)
 	})
 
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	go func() {
-		sig := <-sigChan
-		slog.Info("Received signal", "signal", sig)
-		slog.Info("Shutting down...")
-		cancel()
-	}()
-
-	err = g.Wait()
-	if err != nil && err != context.Canceled {
-		return fmt.Errorf("error during execution: %w", err)
+	err = gerr.Wait()
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return err
 	}
 
-	slog.Info("Shutdown complete")
 	return nil
+
 }
