@@ -36,6 +36,10 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 
+	if debug, ok := os.LookupEnv("DEBUG"); ok && debug == "true" {
+		slog.SetLogLoggerLevel(slog.LevelDebug)
+	}
+
 	bindTo := flag.String("bindto", "127.0.0.1", "Bind to this interface")
 	packetFilter := flag.String("packetfilter", "", "Only accept packets from this subnet")
 	flag.Parse()

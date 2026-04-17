@@ -140,8 +140,10 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	}
 
 	decoded := protocol.XorGameSpy(data)
+	slog.Debug("Received xored packet in auth proxy", "from", addr.String(), "decoded", string(decoded))
 
 	topic, _ = splitPacket(string(decoded))
+	slog.Debug("Parsed topic from decoded packet", "topic", topic)
 
 	switch topic {
 	case "auth":
@@ -289,7 +291,7 @@ func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any
 
 func splitPacket(data string) (topic, payload string) {
 	parts := strings.SplitN(data, `\\`, 2)
-	topic = strings.TrimPrefix(parts[0], `\`)
+	topic = strings.Trim(parts[0], `\`)
 	if len(parts) == 2 {
 		payload = parts[1]
 	}

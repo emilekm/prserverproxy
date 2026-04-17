@@ -20,4 +20,4 @@ COPY --from=builder /app/prserverproxy .
 
 EXPOSE 29910/udp 27900/udp
 
-CMD ["./prserverproxy"]
+CMD ["/prserverproxy"]
