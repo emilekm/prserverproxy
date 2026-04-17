@@ -1,7 +1,6 @@
 package proxies
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -111,9 +110,10 @@ func (ap *AuthProxy) listen(ctx context.Context, conn *net.UDPConn) error {
 }
 
 func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
-	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", data)
+	dataStr := string(data)
+	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
-	topic, payload := splitPacket(data)
+	topic, payload := splitPacket(dataStr)
 
 	switch topic {
 	case playerDataTopic:
@@ -141,11 +141,11 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 
 	decoded := protocol.XorGameSpy(data)
 
-	topic, _ = splitPacket(decoded)
+	topic, _ = splitPacket(string(decoded))
 
 	switch topic {
 	case "auth":
-		ap.processAuthRequest(ctx, conn, decoded, addr)
+		ap.processAuthRequest(ctx, conn, string(decoded), addr)
 		return
 	case "disc", "ka":
 		return
@@ -209,11 +209,11 @@ func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
 	server.SetPlayers(players, addr)
 }
 
-func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
+func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) {
 	request, err := parseAuthRequest(data)
 	if err != nil {
 		if errors.Is(err, errAuthPackerNotParsed) {
-			slog.Warn("Could not parse auth request", "data", data, "error", err)
+			slog.Error("Could not parse auth request", "data", data, "error", err)
 		} else if errors.Is(err, errClientResponseNotParsed) {
 			slog.Error("Error parsing client response", "error", err)
 			ap.sendNotOkay(conn, request, addr)
@@ -287,11 +287,11 @@ func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any
 	conn.WriteToUDP(msg, pythonAddr)
 }
 
-func splitPacket(data []byte) (topic, payload string) {
-	parts := bytes.SplitN(data, []byte(`\\`), 2)
-	topic = string(bytes.TrimPrefix(parts[0], []byte(`\`)))
+func splitPacket(data string) (topic, payload string) {
+	parts := strings.SplitN(data, `\\`, 2)
+	topic = strings.TrimPrefix(parts[0], `\`)
 	if len(parts) == 2 {
-		payload = string(parts[1])
+		payload = parts[1]
 	}
 	return topic, payload
 }

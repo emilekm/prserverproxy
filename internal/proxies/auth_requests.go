@@ -29,8 +29,8 @@ type authRequest struct {
 	Response response
 }
 
-func parseAuthRequest(data []byte) (*authRequest, error) {
-	matches := authPacketRe.FindStringSubmatch(string(data))
+func parseAuthRequest(data string) (*authRequest, error) {
+	matches := authPacketRe.FindStringSubmatch(data)
 	if matches == nil {
 		return nil, errAuthPackerNotParsed
 	}
