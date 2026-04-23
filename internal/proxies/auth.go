@@ -90,7 +90,7 @@ func (ap *AuthProxy) Run(ctx context.Context, port int) error {
 }
 
 func (ap *AuthProxy) listen(ctx context.Context, conn *net.UDPConn) error {
-	buf := make([]byte, 4096)
+	buf := make([]byte, 16384)
 	for {
 		n, remoteAddr, err := conn.ReadFromUDP(buf)
 		if err != nil {
