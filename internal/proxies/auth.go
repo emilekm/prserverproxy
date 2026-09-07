@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
@@ -113,7 +112,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	dataStr := string(data)
 	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
-	topic, payload := splitPacket(dataStr)
+	topic, payload := protocol.SplitTopic(dataStr)
 
 	switch topic {
 	case playerDataTopic:
@@ -142,7 +141,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	decoded := protocol.XorGameSpy(data)
 	slog.Debug("Received xored packet in auth proxy", "from", addr.String(), "decoded", string(decoded))
 
-	topic, _ = splitPacket(string(decoded))
+	topic, _ = protocol.SplitTopic(string(decoded))
 	slog.Debug("Parsed topic from decoded packet", "topic", topic)
 
 	switch topic {
@@ -157,7 +156,7 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 }
 
 func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
-	parts := strings.Split(data, "\\")
+	parts := protocol.SplitFields(data)
 	if len(parts) < 4 {
 		slog.Warn("Invalid configuration packet")
 		return
@@ -189,7 +188,7 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 }
 
 func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
-	parts := strings.Split(data, "\\")
+	parts := protocol.SplitFields(data)
 	if len(parts) < 2 {
 		slog.Warn("Invalid playerlist packet")
 		return
@@ -287,13 +286,4 @@ func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any
 
 	msg := append([]byte("\\denied\\\\"), jsonData...)
 	conn.WriteToUDP(msg, pythonAddr)
-}
-
-func splitPacket(data string) (topic, payload string) {
-	parts := strings.SplitN(data, `\\`, 2)
-	topic = strings.Trim(parts[0], `\`)
-	if len(parts) == 2 {
-		payload = parts[1]
-	}
-	return topic, payload
 }
