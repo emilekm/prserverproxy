@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-type whitelist struct {
+type FileWhitelistRepository struct {
 	hashesFile string
 	namesFile  string
 
@@ -16,7 +16,7 @@ type whitelist struct {
 	names  sync.Map // map[string]struct{}
 }
 
-func newWhitelist(hashesFile, namesFile string) (*whitelist, error) {
+func NewFileWhitelistRepository(hashesFile, namesFile string) (*FileWhitelistRepository, error) {
 	hashes, err := loadLines(hashesFile)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load whitelist hashes: %w", err)
@@ -27,7 +27,7 @@ func newWhitelist(hashesFile, namesFile string) (*whitelist, error) {
 		return nil, fmt.Errorf("failed to load whitelist names: %w", err)
 	}
 
-	w := &whitelist{
+	w := &FileWhitelistRepository{
 		hashesFile: hashesFile,
 		namesFile:  namesFile,
 	}
@@ -43,7 +43,7 @@ func newWhitelist(hashesFile, namesFile string) (*whitelist, error) {
 	return w, nil
 }
 
-func (w *whitelist) IsWhitelisted(keyHash, name string) bool {
+func (w *FileWhitelistRepository) IsWhitelisted(keyHash, name string) bool {
 	if keyHash != "" {
 		if w.IsHashWhitelisted(keyHash) {
 			return true
@@ -57,17 +57,17 @@ func (w *whitelist) IsWhitelisted(keyHash, name string) bool {
 	return false
 }
 
-func (w *whitelist) IsHashWhitelisted(hash string) bool {
+func (w *FileWhitelistRepository) IsHashWhitelisted(hash string) bool {
 	_, ok := w.hashes.Load(hash)
 	return ok
 }
 
-func (w *whitelist) IsNameWhitelisted(name string) bool {
+func (w *FileWhitelistRepository) IsNameWhitelisted(name string) bool {
 	_, ok := w.names.Load(name)
 	return ok
 }
 
-func (w *whitelist) WhitelistHash(hash string) error {
+func (w *FileWhitelistRepository) WhitelistHash(hash string) error {
 	hash = strings.ToLower(strings.TrimSpace(hash))
 	if hash == "" {
 		return nil

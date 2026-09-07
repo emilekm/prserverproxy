@@ -65,10 +65,12 @@ func run() error {
 
 	apiClient := api.NewClient(apiClientTimeout)
 
-	playersManager, err := managers.NewPlayerManager(apiClient)
+	whitelistRepo, err := managers.NewFileWhitelistRepository("whitelist.txt", "whitelistnames.txt")
 	if err != nil {
-		return fmt.Errorf("failed to initialize player manager: %w", err)
+		return fmt.Errorf("failed to initialize whitelist: %w", err)
 	}
+
+	playersManager := managers.NewPlayerManager(apiClient, whitelistRepo)
 	serversManager := managers.NewServersManager(apiClient)
 
 	serverListProxy := proxies.NewServerListProxy(serversManager, *bindTo, ipNet)

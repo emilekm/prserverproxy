@@ -15,6 +15,11 @@ type validateApiClient interface {
 	ValidateSession(ctx context.Context, attempt types.AuthAttempt) (types.PlayerProfile, error)
 }
 
+type whitelistRepository interface {
+	IsWhitelisted(keyHash, name string) bool
+	WhitelistHash(hash string) error
+}
+
 const (
 	playerCacheTimeout = 120 * time.Second
 )
@@ -22,22 +27,21 @@ const (
 type PlayerAuthRequest = types.AuthAttempt
 
 type PlayerManager struct {
-	*whitelist
+	whitelist    whitelistRepository
 	apiClient    validateApiClient
 	knownPlayers *syncmap.Map[string, *Player]
 }
 
-func NewPlayerManager(apiClient validateApiClient) (*PlayerManager, error) {
-	wl, err := newWhitelist("whitelist.txt", "whitelistnames.txt")
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize whitelist: %w", err)
-	}
-
+func NewPlayerManager(apiClient validateApiClient, whitelist whitelistRepository) *PlayerManager {
 	return &PlayerManager{
-		whitelist:    wl,
+		whitelist:    whitelist,
 		apiClient:    apiClient,
 		knownPlayers: &syncmap.Map[string, *Player]{},
-	}, nil
+	}
+}
+
+func (pm *PlayerManager) WhitelistHash(hash string) error {
+	return pm.whitelist.WhitelistHash(hash)
 }
 
 type ValidationResult struct {
@@ -81,7 +85,7 @@ func (pm *PlayerManager) addPlayerMSError(keyHash string) {
 }
 
 func (pm *PlayerManager) addPlayerAndCheckPoints(playerData types.PlayerProfile, allowVACBanned bool, minimumTrust int) (bool, string) {
-	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
+	isWhitelisted := pm.whitelist.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
 

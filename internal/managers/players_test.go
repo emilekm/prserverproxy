@@ -8,7 +8,7 @@ import (
 )
 
 func newTestPlayerManager(whitelistedHashes, whitelistedNames []string) *PlayerManager {
-	wl := &whitelist{}
+	wl := &FileWhitelistRepository{}
 	for _, h := range whitelistedHashes {
 		wl.hashes.Store(h, struct{}{})
 	}
