@@ -88,22 +88,14 @@ func (pm *PlayerManager) addPlayerAndCheckPoints(playerData types.PlayerProfile,
 	isWhitelisted := pm.whitelist.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)
-
 	pm.knownPlayers.Store(playerData.KeyHash, player)
 
-	if isWhitelisted {
-		return true, "Whitelisted"
-	}
-
-	if player.VACBanned && !allowVACBanned {
-		return false, "Vac Banned"
-	}
-
-	if player.TrustLevel < minimumTrust {
-		return false, fmt.Sprintf("Low trust. has: %d, required %d", player.TrustLevel, minimumTrust)
-	}
-
-	return true, ""
+	return runValidationRules(ruleContext{
+		player:         playerData,
+		whitelisted:    isWhitelisted,
+		allowVACBanned: allowVACBanned,
+		minimumTrust:   minimumTrust,
+	})
 }
 
 func (pm *PlayerManager) Run(ctx context.Context) error {
