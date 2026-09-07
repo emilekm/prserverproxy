@@ -3,7 +3,7 @@ package managers
 import (
 	"testing"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/types"
 	syncmap "github.com/zolstein/sync-map"
 )
 
@@ -31,7 +31,7 @@ func TestAddPlayerAndCheckPoints(t *testing.T) {
 		name              string
 		whitelistedHashes []string
 		whitelistedNames  []string
-		player            *api.AuthResponse
+		player            types.PlayerProfile
 		allowVACBanned    bool
 		minimumTrust      int
 		wantAllow         bool
@@ -40,7 +40,7 @@ func TestAddPlayerAndCheckPoints(t *testing.T) {
 		{
 			name:              "whitelisted by hash allows despite VAC ban",
 			whitelistedHashes: []string{"hash1"},
-			player:            &api.AuthResponse{KeyHash: "hash1", VACBanned: true},
+			player:            types.PlayerProfile{KeyHash: "hash1", VACBanned: true},
 			allowVACBanned:    false,
 			wantAllow:         true,
 			wantReason:        "Whitelisted",
@@ -48,21 +48,21 @@ func TestAddPlayerAndCheckPoints(t *testing.T) {
 		{
 			name:             "whitelisted by name allows despite low trust",
 			whitelistedNames: []string{"PlayerName"},
-			player:           &api.AuthResponse{KeyHash: "hash2", Name: "PlayerName", TrustLevel: 0},
+			player:           types.PlayerProfile{KeyHash: "hash2", Name: "PlayerName", TrustLevel: 0},
 			minimumTrust:     10,
 			wantAllow:        true,
 			wantReason:       "Whitelisted",
 		},
 		{
 			name:           "not whitelisted, VAC banned and not allowed",
-			player:         &api.AuthResponse{KeyHash: "hash3", VACBanned: true},
+			player:         types.PlayerProfile{KeyHash: "hash3", VACBanned: true},
 			allowVACBanned: false,
 			wantAllow:      false,
 			wantReason:     "Vac Banned",
 		},
 		{
 			name:           "not whitelisted, VAC banned but allowed, trust ok",
-			player:         &api.AuthResponse{KeyHash: "hash4", VACBanned: true, TrustLevel: 5},
+			player:         types.PlayerProfile{KeyHash: "hash4", VACBanned: true, TrustLevel: 5},
 			allowVACBanned: true,
 			minimumTrust:   0,
 			wantAllow:      true,
@@ -70,14 +70,14 @@ func TestAddPlayerAndCheckPoints(t *testing.T) {
 		},
 		{
 			name:         "not whitelisted, not banned, trust below minimum",
-			player:       &api.AuthResponse{KeyHash: "hash5", TrustLevel: 1},
+			player:       types.PlayerProfile{KeyHash: "hash5", TrustLevel: 1},
 			minimumTrust: 5,
 			wantAllow:    false,
 			wantReason:   "Low trust. has: 1, required 5",
 		},
 		{
 			name:         "clean player allowed",
-			player:       &api.AuthResponse{KeyHash: "hash6", TrustLevel: 10},
+			player:       types.PlayerProfile{KeyHash: "hash6", TrustLevel: 10},
 			minimumTrust: 5,
 			wantAllow:    true,
 			wantReason:   "",

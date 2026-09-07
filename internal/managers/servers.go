@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
+	"github.com/emilekm/go-prserverproxy/internal/types"
 	syncmap "github.com/zolstein/sync-map"
 	"golang.org/x/sync/errgroup"
 )
@@ -20,7 +20,7 @@ const (
 )
 
 type updateServerApiClient interface {
-	UpdateServerInfo(ctx context.Context, licenseKey string, req *api.ServerInfoRequest) error
+	UpdateServerInfo(ctx context.Context, licenseKey string, snap types.ServerSnapshot) error
 }
 
 type ServersManager struct {

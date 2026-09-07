@@ -6,20 +6,20 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
+	"github.com/emilekm/go-prserverproxy/internal/types"
 	syncmap "github.com/zolstein/sync-map"
 )
 
 type validateApiClient interface {
-	ValidateSession(ctx context.Context, req *api.AuthRequest) (*api.AuthResponse, error)
+	ValidateSession(ctx context.Context, attempt types.AuthAttempt) (types.PlayerProfile, error)
 }
 
 const (
 	playerCacheTimeout = 120 * time.Second
 )
 
-type PlayerAuthRequest = api.AuthRequest
+type PlayerAuthRequest = types.AuthAttempt
 
 type PlayerManager struct {
 	*whitelist
@@ -46,20 +46,20 @@ type ValidationResult struct {
 }
 
 func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *PlayerAuthRequest, info ServerInfo) (*ValidationResult, error) {
-	authResp, err := pm.apiClient.ValidateSession(ctx, playerAuth)
+	profile, err := pm.apiClient.ValidateSession(ctx, *playerAuth)
 	if err != nil {
 		pm.addPlayerMSError(playerAuth.KeyHash)
 		return nil, fmt.Errorf("API validation failed: %w", err)
 	}
 
-	allow, reason := pm.addPlayerAndCheckPoints(authResp, info.AllowVACBanned, info.MinimumTrust)
+	allow, reason := pm.addPlayerAndCheckPoints(profile, info.AllowVACBanned, info.MinimumTrust)
 
 	result := &ValidationResult{
 		Allow: allow,
 	}
 
 	if !allow {
-		result.DenyData = authResp.RawData
+		result.DenyData = profile.RawData
 		result.DenyData["denyReason"] = reason
 	}
 
@@ -80,7 +80,7 @@ func (pm *PlayerManager) addPlayerMSError(keyHash string) {
 	pm.knownPlayers.LoadOrStore(keyHash, NewPlayerMSError(keyHash))
 }
 
-func (pm *PlayerManager) addPlayerAndCheckPoints(playerData *api.AuthResponse, allowVACBanned bool, minimumTrust int) (bool, string) {
+func (pm *PlayerManager) addPlayerAndCheckPoints(playerData types.PlayerProfile, allowVACBanned bool, minimumTrust int) (bool, string) {
 	isWhitelisted := pm.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := NewPlayer(playerData, isWhitelisted)

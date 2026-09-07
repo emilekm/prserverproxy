@@ -5,7 +5,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
 type Player struct {
@@ -20,7 +20,7 @@ type Player struct {
 	RawData                  map[string]any `json:"-"`
 }
 
-func NewPlayer(data *api.AuthResponse, whitelisted bool) *Player {
+func NewPlayer(data types.PlayerProfile, whitelisted bool) *Player {
 	return &Player{
 		Known:       true,
 		Whitelisted: whitelisted,

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
 // ServerInfo is used by ServersManager and AuthProxy for activity checks and auth validation.
@@ -66,7 +66,7 @@ func (s *Server) GetServerInfo() ServerInfo {
 // UpdatePayload is used by ServersManager to build the API request for a server update.
 // ToAPIRequest builds the master server update request for this server.
 // Returns the license key separately as it is used as an HTTP header, not in the body.
-func (s *Server) ToAPIRequest() (licenseKey string, req *api.ServerInfoRequest) {
+func (s *Server) ToAPIRequest() (licenseKey string, snapshot types.ServerSnapshot) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -76,7 +76,7 @@ func (s *Server) ToAPIRequest() (licenseKey string, req *api.ServerInfoRequest) 
 	configCopy := make(map[string]any, len(s.state.Config))
 	maps.Copy(configCopy, s.state.Config)
 
-	return s.state.LicenseKey, &api.ServerInfoRequest{
+	return s.state.LicenseKey, types.ServerSnapshot{
 		ServerIP:   s.state.ServerIP,
 		QueryPort:  s.port,
 		Properties: propsCopy,
