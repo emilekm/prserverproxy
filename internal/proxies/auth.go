@@ -13,6 +13,7 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
 	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
+	"github.com/emilekm/go-prserverproxy/internal/types"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -20,14 +21,16 @@ const (
 	recentRequestTimeout         = 30 * time.Second
 	recentRequestCleanupInterval = 30 * time.Second
 
-	playerDataTopic = "playerdata"
+	authProxyBufSize = 16384
 )
 
 type playerManager interface {
-	ValidatePlayer(ctx context.Context, data *managers.PlayerAuthRequest, info managers.ServerInfo) (*managers.ValidationResult, error)
+	ValidatePlayer(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error)
 	GetPlayerData(hash string) (json.RawMessage, error)
 	WhitelistHash(hash string) error
 }
+
+type authMsgHandler func(ctx context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error
 
 type AuthProxy struct {
 	playerManager  playerManager
@@ -55,28 +58,10 @@ func NewAuthProxy(
 }
 
 func (ap *AuthProxy) Run(ctx context.Context, port int) error {
-	addr := &net.UDPAddr{
-		IP:   net.ParseIP(ap.localIP),
-		Port: port,
-	}
-
-	conn, err := net.ListenUDP("udp", addr)
-	if err != nil {
-		return fmt.Errorf("failed to bind auth proxy: %w", err)
-	}
-	defer conn.Close()
-
-	slog.Info("Auth Proxy bound", "ip", ap.localIP, "port", port)
-
 	gerr, ctx := errgroup.WithContext(ctx)
-	gerr.Go(func() error {
-		<-ctx.Done()
-		conn.Close()
-		return nil
-	})
 
 	gerr.Go(func() error {
-		return ap.listen(ctx, conn)
+		return listenAndServeUDP(ctx, "Auth Proxy", ap.localIP, port, authProxyBufSize, ap.packetFilter, ap.handlePacket)
 	})
 
 	gerr.Go(func() error {
@@ -88,84 +73,84 @@ func (ap *AuthProxy) Run(ctx context.Context, port int) error {
 	return gerr.Wait()
 }
 
-func (ap *AuthProxy) listen(ctx context.Context, conn *net.UDPConn) error {
-	buf := make([]byte, 16384)
-	for {
-		n, remoteAddr, err := conn.ReadFromUDP(buf)
-		if err != nil {
-			slog.Error("Error reading from UDP", "error", err)
-			return err
-		}
-
-		if !ap.packetFilter.Contains(remoteAddr.IP) {
-			continue
-		}
-
-		data := make([]byte, n)
-		copy(data, buf[:n])
-
-		go ap.handlePacket(ctx, conn, data, remoteAddr)
-	}
-}
-
 func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
 	dataStr := string(data)
 	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
 
 	topic, payload := protocol.SplitTopic(dataStr)
 
+	var handler authMsgHandler
 	switch topic {
-	case playerDataTopic:
-		playerJSON, err := ap.playerManager.GetPlayerData(payload)
-		if err != nil {
-			slog.Error("Error getting player data", "error", err)
-			return
-		}
-
-		packet := append([]byte(`\playerdata\\`), playerJSON...)
-		conn.WriteToUDP(packet, addr)
-		return
+	case "playerdata":
+		handler = ap.handlePlayerData
 	case "addwhitelist":
-		if err := ap.playerManager.WhitelistHash(payload); err != nil {
-			slog.Error("Error adding to whitelist", "error", err)
-		}
-		return
+		handler = ap.handleAddWhitelist
 	case "configuration":
-		ap.handleConfiguration(payload, addr)
-		return
+		handler = ap.handleConfiguration
 	case "playerlist":
-		ap.handlePlayerList(payload, addr)
+		handler = ap.handlePlayerList
+	}
+
+	if handler != nil {
+		err := handler(ctx, conn, payload, addr)
+		if err != nil {
+			slog.Error("auth_proxy_plain", "error", err)
+		}
 		return
 	}
 
 	decoded := protocol.XorGameSpy(data)
 	slog.Debug("Received xored packet in auth proxy", "from", addr.String(), "decoded", string(decoded))
 
-	topic, _ = protocol.SplitTopic(string(decoded))
-	slog.Debug("Parsed topic from decoded packet", "topic", topic)
+	topic, payload = protocol.SplitTopic(string(decoded))
 
 	switch topic {
 	case "auth":
-		ap.processAuthRequest(ctx, conn, string(decoded), addr)
-		return
+		handler = ap.processAuthRequest
 	case "disc", "ka":
+		return
+	}
+
+	if handler != nil {
+		err := handler(ctx, conn, payload, addr)
+		if err != nil {
+			slog.Error("auth_proxy_decoded", "error", err)
+		}
 		return
 	}
 
 	slog.Warn("Unknown auth message", "message", decoded)
 }
 
-func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
-	parts := protocol.SplitFields(data)
+func (ap *AuthProxy) handlePlayerData(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
+	playerJSON, err := ap.playerManager.GetPlayerData(payload)
+	if err != nil {
+		return fmt.Errorf("error getting player data: %w", err)
+	}
+
+	packet := append([]byte(`\playerdata\\`), playerJSON...)
+	conn.WriteToUDP(packet, addr)
+
+	return nil
+}
+
+func (ap *AuthProxy) handleAddWhitelist(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
+	if err := ap.playerManager.WhitelistHash(payload); err != nil {
+		return fmt.Errorf("error adding to whitelist: %w", err)
+	}
+
+	return nil
+}
+
+func (ap *AuthProxy) handleConfiguration(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
+	parts := protocol.SplitFields(payload)
 	if len(parts) < 4 {
-		slog.Warn("Invalid configuration packet")
-		return
+		return errors.New("invalid configuration packet")
 	}
 
 	port, err := strconv.Atoi(parts[0])
 	if err != nil {
-		slog.Error("Invalid port in configuration", "error", err)
-		return
+		return fmt.Errorf("invalid port in configuration: %w", err)
 	}
 
 	serverIP := parts[1]
@@ -173,53 +158,52 @@ func (ap *AuthProxy) handleConfiguration(data string, addr *net.UDPAddr) {
 	configJSON := parts[3]
 
 	if licenseKey == "" {
-		slog.Error("Error reading license key for server", "queryport", port)
-		return
+		return fmt.Errorf("error reading license key for server, queryport %d", port)
 	}
 
 	var config map[string]any
 	if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
-		slog.Error("Error parsing configuration JSON", "error", err)
-		return
+		return fmt.Errorf("error parsing configuration JSON: %w", err)
 	}
 
 	server := ap.serversManager.GetOrNew(port)
 	server.SetConfiguration(licenseKey, serverIP, config, addr)
+
+	return nil
 }
 
-func (ap *AuthProxy) handlePlayerList(data string, addr *net.UDPAddr) {
-	parts := protocol.SplitFields(data)
+func (ap *AuthProxy) handlePlayerList(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
+	parts := protocol.SplitFields(payload)
 	if len(parts) < 2 {
-		slog.Warn("Invalid playerlist packet")
-		return
+		return fmt.Errorf("invalid playerlist packet")
 	}
 
 	port, err := strconv.Atoi(parts[0])
 	if err != nil {
-		slog.Error("Invalid port in playerlist", "error", err)
-		return
+		return fmt.Errorf("invalid port in playerlist: %w", err)
 	}
 
 	var players []json.RawMessage
 	if err := json.Unmarshal([]byte(parts[1]), &players); err != nil {
-		slog.Error("Error parsing players JSON", "error", err)
-		return
+		return fmt.Errorf("error parsing players JSON: %w", err)
 	}
 
 	server := ap.serversManager.GetOrNew(port)
 	server.SetPlayers(players, addr)
+
+	return nil
 }
 
-func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) {
+func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) error {
 	request, err := parseAuthRequest(data)
 	if err != nil {
-		if errors.Is(err, errAuthPackerNotParsed) {
-			slog.Error("Could not parse auth request", "data", data, "error", err)
+		if errors.Is(err, errAuthPacketNotParsed) {
+			return fmt.Errorf("could not parse auth request, data %q: %w", data, err)
 		} else if errors.Is(err, errClientResponseNotParsed) {
-			slog.Error("Error parsing client response", "error", err)
 			ap.sendNotOkay(conn, request, addr)
+			return err
 		}
-		return
+		return err
 	}
 
 	gamespyPort := addr.Port
@@ -227,16 +211,15 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 
 	info := server.GetServerInfo()
 	if info.LicenseKey == "" {
-		slog.Warn("Denied a player: server not ready", "keyhash", request.Response.KeyHash, "serverPort", gamespyPort)
 		ap.sendNotOkay(conn, request, addr)
-		return
+		return fmt.Errorf("denied a player: server not ready, keyhash %s, serverPort %d", request.Response.KeyHash, gamespyPort)
 	}
 
 	if ap.pool.checkAndAdd(request.Resp) {
-		return
+		return nil
 	}
 
-	playerAuthReq := &managers.PlayerAuthRequest{
+	playerAuthReq := &types.AuthAttempt{
 		IP:              request.IP,
 		ServerToken:     request.Ch,
 		KeyHash:         request.Response.KeyHash,
@@ -248,8 +231,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 
 	result, err := ap.playerManager.ValidatePlayer(ctx, playerAuthReq, info)
 	if err != nil {
-		slog.Error("Error connecting to masterserver. Join not denied.", "error", err)
-		return
+		return fmt.Errorf("error connecting to masterserver, join not denied: %w", err)
 	}
 
 	if result.Allow {
@@ -258,6 +240,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		ap.sendNotOkay(conn, request, addr)
 		ap.sendJoinDeniedReport(conn, result.DenyData, server.PythonAddr())
 	}
+
+	return nil
 }
 
 func (ap *AuthProxy) sendOkay(conn *net.UDPConn, request *authRequest, addr *net.UDPAddr) {

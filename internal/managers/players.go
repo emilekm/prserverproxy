@@ -24,8 +24,6 @@ const (
 	playerCacheTimeout = 120 * time.Second
 )
 
-type PlayerAuthRequest = types.AuthAttempt
-
 type PlayerManager struct {
 	whitelist    whitelistRepository
 	apiClient    validateApiClient
@@ -49,7 +47,7 @@ type ValidationResult struct {
 	DenyData map[string]any
 }
 
-func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *PlayerAuthRequest, info ServerInfo) (*ValidationResult, error) {
+func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *types.AuthAttempt, info ServerInfo) (*ValidationResult, error) {
 	profile, err := pm.apiClient.ValidateSession(ctx, *playerAuth)
 	if err != nil {
 		pm.addPlayerMSError(playerAuth.KeyHash)

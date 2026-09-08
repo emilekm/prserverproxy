@@ -3,14 +3,14 @@ package proxies
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"log/slog"
 	"net"
 
 	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
-	"golang.org/x/sync/errgroup"
 )
+
+const serverListBufSize = 4096
 
 var (
 	serverChallengePacket = []byte("\t\x00\x00\x00\x00battlefield2\x00")
@@ -20,72 +20,38 @@ type serversManager interface {
 	GetOrNew(port int) *managers.Server
 }
 
+// serverPacketHandler handles a type 0x0? server-list packet, given the
+// server it belongs to and the packet payload following the 5-byte header.
+type serverPacketHandler func(server *managers.Server, payload []byte)
+
 type ServerListProxy struct {
 	serversManager serversManager
 	localIP        string
 	filter         *net.IPNet
+
+	packetHandlers map[byte]serverPacketHandler
 }
 
 func NewServerListProxy(manager serversManager, localIP string, packetFilter *net.IPNet) *ServerListProxy {
-	return &ServerListProxy{
+	p := &ServerListProxy{
 		serversManager: manager,
 		localIP:        localIP,
 		filter:         packetFilter,
 	}
+
+	p.packetHandlers = map[byte]serverPacketHandler{
+		0x08: p.handleKeepAlive,
+		0x03: p.handleServerInfo,
+	}
+
+	return p
 }
 
 func (p *ServerListProxy) Listen(ctx context.Context, port int) error {
-	addr := &net.UDPAddr{
-		IP:   net.ParseIP(p.localIP),
-		Port: port,
-	}
-
-	conn, err := net.ListenUDP("udp", addr)
-	if err != nil {
-		return fmt.Errorf("failed to bind server list proxy: %w", err)
-	}
-	defer conn.Close()
-
-	slog.Info("ServerList Proxy bound", "ip", p.localIP, "port", port)
-
-	gerr, ctx := errgroup.WithContext(ctx)
-
-	gerr.Go(func() error {
-		<-ctx.Done()
-		conn.Close()
-		return nil
-	})
-
-	gerr.Go(func() error {
-		return p.listen(ctx, conn)
-	})
-
-	return gerr.Wait()
-}
-
-func (p *ServerListProxy) listen(ctx context.Context, conn *net.UDPConn) error {
-	buf := make([]byte, 4096)
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-			n, remoteAddr, err := conn.ReadFromUDP(buf)
-			if err != nil {
-				slog.Error("Error reading from UDP", "error", err)
-				return err
-			}
-
-			if !p.filter.Contains(remoteAddr.IP) {
-				continue
-			}
-
-			data := make([]byte, n)
-			copy(data, buf[:n])
-
-			go p.handlePacket(conn, data, remoteAddr)
-		}
-	}
+	return listenAndServeUDP(ctx, "ServerList Proxy", p.localIP, port, serverListBufSize, p.filter,
+		func(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
+			p.handlePacket(conn, data, addr)
+		})
 }
 
 func (p *ServerListProxy) handlePacket(conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
@@ -105,15 +71,20 @@ func (p *ServerListProxy) handlePacket(conn *net.UDPConn, data []byte, addr *net
 	typ := data[0]
 	server := p.serversManager.GetOrNew(addr.Port)
 
-	switch typ {
-	case 0x08:
-		server.KeepAlive()
-	case 0x03:
-		properties, err := protocol.ParseServerInfo(data[5:])
-		if err != nil {
-			slog.Error("Error parsing server info", "error", err)
-			return
-		}
-		server.ParseInfo(properties)
+	if handler, ok := p.packetHandlers[typ]; ok {
+		handler(server, data[5:])
 	}
+}
+
+func (p *ServerListProxy) handleKeepAlive(server *managers.Server, payload []byte) {
+	server.KeepAlive()
+}
+
+func (p *ServerListProxy) handleServerInfo(server *managers.Server, payload []byte) {
+	properties, err := protocol.ParseServerInfo(payload)
+	if err != nil {
+		slog.Error("Error parsing server info", "error", err)
+		return
+	}
+	server.ParseInfo(properties)
 }

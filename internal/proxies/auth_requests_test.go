@@ -55,7 +55,7 @@ func TestParseAuthRequest(t *testing.T) {
 
 func TestParseAuthRequestMalformedPacket(t *testing.T) {
 	_, err := parseAuthRequest(`\notauth\garbage\`)
-	if !errors.Is(err, errAuthPackerNotParsed) {
+	if !errors.Is(err, errAuthPacketNotParsed) {
 		t.Fatalf("err = %v, want errAuthPackerNotParsed", err)
 	}
 }
