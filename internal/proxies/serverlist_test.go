@@ -13,7 +13,7 @@ func TestHandleKeepAlive(t *testing.T) {
 	before := server.GetLastKeepAlive()
 
 	time.Sleep(time.Millisecond)
-	p.handleKeepAlive(server, nil)
+	p.handleKeepAlive(server)
 
 	if !server.GetLastKeepAlive().After(before) {
 		t.Error("KeepAlive timestamp was not updated")

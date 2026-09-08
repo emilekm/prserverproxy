@@ -63,7 +63,7 @@ func TestHandlePlayerListHandler(t *testing.T) {
 		t.Fatalf("handlePlayerList returned error: %v", err)
 	}
 
-	_, snapshot := sm.GetOrNew(29900).ToAPIRequest()
+	snapshot := sm.GetOrNew(29900).ToAPIRequest()
 	if len(snapshot.Players) != 1 {
 		t.Errorf("Players len = %d, want 1", len(snapshot.Players))
 	}

@@ -82,7 +82,8 @@ func (sm *ServersManager) updateMasterServers(ctx context.Context) {
 	sm.servers.Range(func(key int, server *Server) bool {
 		cutoff := time.Now().Add(-activeServerTimeout)
 		if server.GetLastKeepAlive().After(cutoff) && server.IsReady() {
-			licenseKey, req := server.ToAPIRequest()
+			req := server.ToAPIRequest()
+			licenseKey := server.LicenseKey()
 			err := sm.apiClient.UpdateServerInfo(ctx, licenseKey, req)
 			if err != nil {
 				slog.Error("Failed to update server", "port", server.GetPort(), "error", err)

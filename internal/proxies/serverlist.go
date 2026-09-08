@@ -20,16 +20,10 @@ type serversManager interface {
 	GetOrNew(port int) *managers.Server
 }
 
-// serverPacketHandler handles a type 0x0? server-list packet, given the
-// server it belongs to and the packet payload following the 5-byte header.
-type serverPacketHandler func(server *managers.Server, payload []byte)
-
 type ServerListProxy struct {
 	serversManager serversManager
 	localIP        string
 	filter         *net.IPNet
-
-	packetHandlers map[byte]serverPacketHandler
 }
 
 func NewServerListProxy(manager serversManager, localIP string, packetFilter *net.IPNet) *ServerListProxy {
@@ -37,11 +31,6 @@ func NewServerListProxy(manager serversManager, localIP string, packetFilter *ne
 		serversManager: manager,
 		localIP:        localIP,
 		filter:         packetFilter,
-	}
-
-	p.packetHandlers = map[byte]serverPacketHandler{
-		0x08: p.handleKeepAlive,
-		0x03: p.handleServerInfo,
 	}
 
 	return p
@@ -71,12 +60,15 @@ func (p *ServerListProxy) handlePacket(conn *net.UDPConn, data []byte, addr *net
 	typ := data[0]
 	server := p.serversManager.GetOrNew(addr.Port)
 
-	if handler, ok := p.packetHandlers[typ]; ok {
-		handler(server, data[5:])
+	switch typ {
+	case 0x08:
+		p.handleKeepAlive(server)
+	case 0x03:
+		p.handleServerInfo(server, data[5:])
 	}
 }
 
-func (p *ServerListProxy) handleKeepAlive(server *managers.Server, payload []byte) {
+func (p *ServerListProxy) handleKeepAlive(server *managers.Server) {
 	server.KeepAlive()
 }
 
