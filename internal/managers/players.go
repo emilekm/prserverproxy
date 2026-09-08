@@ -12,7 +12,7 @@ import (
 )
 
 type validateApiClient interface {
-	ValidateSession(ctx context.Context, attempt types.AuthAttempt) (types.PlayerProfile, error)
+	ValidateSession(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error)
 }
 
 type whitelistRepository interface {
@@ -27,14 +27,14 @@ const (
 type PlayerManager struct {
 	whitelist    whitelistRepository
 	apiClient    validateApiClient
-	knownPlayers *syncmap.Map[string, *Player]
+	knownPlayers *syncmap.Map[string, *types.Player]
 }
 
 func NewPlayerManager(apiClient validateApiClient, whitelist whitelistRepository) *PlayerManager {
 	return &PlayerManager{
 		whitelist:    whitelist,
 		apiClient:    apiClient,
-		knownPlayers: &syncmap.Map[string, *Player]{},
+		knownPlayers: &syncmap.Map[string, *types.Player]{},
 	}
 }
 
@@ -54,7 +54,7 @@ func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *types.A
 		return nil, fmt.Errorf("API validation failed: %w", err)
 	}
 
-	allow, reason := pm.addPlayerAndCheckPoints(profile, info.AllowVACBanned, info.MinimumTrust)
+	allow, reason := pm.addPlayerAndCheckPoints(*profile, info.AllowVACBanned, info.MinimumTrust)
 
 	result := &ValidationResult{
 		Allow: allow,
@@ -69,23 +69,35 @@ func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *types.A
 }
 
 func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
-	var player *Player
+	var player *types.Player
 	var exists bool
 	if player, exists = pm.knownPlayers.Load(hash); !exists {
-		player = &Player{KeyHash: hash, Known: false}
+		player = &types.Player{PlayerProfile: types.PlayerProfile{KeyHash: hash}, Known: false}
 	}
 
 	return json.Marshal(player)
 }
 
 func (pm *PlayerManager) addPlayerMSError(keyHash string) {
-	pm.knownPlayers.LoadOrStore(keyHash, NewPlayerMSError(keyHash))
+	pm.knownPlayers.LoadOrStore(keyHash, &types.Player{
+		PlayerProfile: types.PlayerProfile{
+			KeyHash: keyHash,
+		},
+		Known:                    true,
+		UnexpectedErrorVerifying: true,
+		DataTime:                 time.Now(),
+	})
 }
 
 func (pm *PlayerManager) addPlayerAndCheckPoints(playerData types.PlayerProfile, allowVACBanned bool, minimumTrust int) (bool, string) {
 	isWhitelisted := pm.whitelist.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
-	player := NewPlayer(playerData, isWhitelisted)
+	player := &types.Player{
+		PlayerProfile: playerData,
+		Known:         true,
+		Whitelisted:   isWhitelisted,
+		DataTime:      time.Now(),
+	}
 	pm.knownPlayers.Store(playerData.KeyHash, player)
 
 	return runValidationRules(ruleContext{
@@ -101,7 +113,7 @@ func (pm *PlayerManager) Run(ctx context.Context) error {
 }
 
 func (pm *PlayerManager) cleanupOldPlayers() {
-	helpers.CleanupStaleMapEntries(pm.knownPlayers, playerCacheTimeout, func(p *Player) time.Time {
+	helpers.CleanupStaleMapEntries(pm.knownPlayers, playerCacheTimeout, func(p *types.Player) time.Time {
 		return p.DataTime
 	})
 }

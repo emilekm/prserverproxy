@@ -18,7 +18,7 @@ func newTestPlayerManager(whitelistedHashes, whitelistedNames []string) *PlayerM
 
 	return &PlayerManager{
 		whitelist:    wl,
-		knownPlayers: &syncmap.Map[string, *Player]{},
+		knownPlayers: &syncmap.Map[string, *types.Player]{},
 	}
 }
 

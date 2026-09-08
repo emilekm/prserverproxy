@@ -29,101 +29,54 @@ func NewClient(timeout time.Duration) *Client {
 	}
 }
 
-type authRequest struct {
-	IP              string `json:"ip"`
-	ServerToken     string `json:"servertoken"`
-	KeyHash         string `json:"keyhash"`
-	ClientToken     string `json:"clienttoken"`
-	ValidationToken string `json:"validationtoken"`
-	Version         string `json:"version"`
-	Mod             string `json:"mod"`
-}
-
-type authResponse struct {
-	KeyHash    string `json:"keyHash"`
-	Name       string `json:"name"`
-	TrustLevel int    `json:"trustLevel"`
-	VACBanned  bool   `json:"vacBanned"`
-}
-
-func (c *Client) ValidateSession(ctx context.Context, attempt types.AuthAttempt) (types.PlayerProfile, error) {
-	req := authRequest{
-		IP:              attempt.IP,
-		ServerToken:     attempt.ServerToken,
-		KeyHash:         attempt.KeyHash,
-		ClientToken:     attempt.ClientToken,
-		ValidationToken: attempt.ValidationToken,
-		Version:         attempt.Version,
-		Mod:             attempt.Mod,
-	}
-
-	httpReq, err := c.postWithData(ctx, URLProfileData, req)
+func (c *Client) ValidateSession(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error) {
+	httpReq, err := c.postWithData(ctx, URLProfileData, attempt)
 	if err != nil {
-		return types.PlayerProfile{}, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return types.PlayerProfile{}, fmt.Errorf("request failed: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return types.PlayerProfile{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return types.PlayerProfile{}, fmt.Errorf("failed to read response: %w", err)
+		return nil, err
 	}
 
-	var parsed authResponse
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return types.PlayerProfile{}, fmt.Errorf("failed to unmarshal response: %w", err)
+	var authResp types.PlayerProfile
+	if err := json.Unmarshal(body, &authResp); err != nil {
+		return nil, err
 	}
 
 	var raw map[string]any
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return types.PlayerProfile{}, fmt.Errorf("failed to unmarshal raw response: %w", err)
+		return nil, err
 	}
 
-	return types.PlayerProfile{
-		KeyHash:    parsed.KeyHash,
-		Name:       parsed.Name,
-		TrustLevel: parsed.TrustLevel,
-		VACBanned:  parsed.VACBanned,
-		RawData:    raw,
-	}, nil
-}
+	authResp.RawData = raw
 
-type serverInfoRequest struct {
-	ServerIP   string            `json:"ServerIp"`
-	QueryPort  int               `json:"QueryPort"`
-	Properties map[string]string `json:"Properties"`
-	Config     map[string]any    `json:"Config"`
-	Players    []json.RawMessage `json:"Players"`
+	return &authResp, nil
 }
 
 func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, snap types.ServerSnapshot) error {
-	req := serverInfoRequest{
-		ServerIP:   snap.ServerIP,
-		QueryPort:  snap.QueryPort,
-		Properties: snap.Properties,
-		Config:     snap.Config,
-		Players:    snap.Players,
-	}
-
-	httpReq, err := c.postWithData(ctx, URLServerInfo, req)
+	httpReq, err := c.postWithData(ctx, URLServerInfo, snap)
 	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
+		return err
 	}
 
 	httpReq.Header.Set("PR-license-key", licenseKey)
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return fmt.Errorf("request failed: %w", err)
+		return err
 	}
 	defer resp.Body.Close()
 
