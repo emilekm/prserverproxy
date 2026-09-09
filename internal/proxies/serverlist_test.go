@@ -9,7 +9,7 @@ import (
 
 func TestHandleKeepAlive(t *testing.T) {
 	p := &ServerListProxy{}
-	server := managers.NewServer(12345)
+	server := managers.NewServer(nil, 12345)
 	before := server.GetLastKeepAlive()
 
 	time.Sleep(time.Millisecond)
@@ -22,7 +22,7 @@ func TestHandleKeepAlive(t *testing.T) {
 
 func TestHandleServerInfo(t *testing.T) {
 	p := &ServerListProxy{}
-	server := managers.NewServer(12345)
+	server := managers.NewServer(nil, 12345)
 
 	payload := buildPropertiesPayload(
 		"hostname", "Test Server",

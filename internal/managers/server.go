@@ -1,6 +1,7 @@
 package managers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -10,7 +11,12 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/types"
+	syncmap "github.com/zolstein/sync-map"
 )
+
+type validateApiClient interface {
+	ValidateSession(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error)
+}
 
 // ServerInfo is used by ServersManager and AuthProxy for activity checks and auth validation.
 type ServerInfo struct {
@@ -38,15 +44,19 @@ type ServerState struct {
 }
 
 type Server struct {
+	apiClient validateApiClient
+
 	mu            sync.RWMutex
 	port          int
 	lastKeepAlive time.Time
 	ready         bool
 	state         ServerState
+	knownPlayers  *syncmap.Map[string, *types.Player]
 }
 
-func NewServer(port int) *Server {
+func NewServer(apiClient validateApiClient, port int) *Server {
 	return &Server{
+		apiClient:     apiClient,
 		port:          port,
 		lastKeepAlive: time.Now(),
 		state: ServerState{
@@ -54,6 +64,7 @@ func NewServer(port int) *Server {
 			Config:     make(map[string]any),
 			Players:    make([]json.RawMessage, 0),
 		},
+		knownPlayers: &syncmap.Map[string, *types.Player]{},
 	}
 }
 

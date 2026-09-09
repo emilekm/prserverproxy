@@ -18,6 +18,7 @@ var (
 
 type serversManager interface {
 	GetOrNew(port int) *managers.Server
+	FindByPythonAddr(addr *net.UDPAddr) *managers.Server
 }
 
 type ServerListProxy struct {

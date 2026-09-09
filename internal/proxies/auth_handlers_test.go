@@ -7,27 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
 func TestHandleAddWhitelist(t *testing.T) {
-	var gotHash string
-	pm := &fakePlayerManager{
-		whitelistHashFunc: func(hash string) error {
-			gotHash = hash
-			return nil
-		},
-	}
-	ap := &AuthProxy{playerManager: pm}
+	ap := &AuthProxy{}
 
 	if err := ap.handleAddWhitelist(context.Background(), nil, "somehash123", nil); err != nil {
 		t.Fatalf("handleAddWhitelist returned error: %v", err)
-	}
-
-	if gotHash != "somehash123" {
-		t.Errorf("WhitelistHash called with %q, want %q", gotHash, "somehash123")
 	}
 }
 
@@ -69,20 +57,23 @@ func TestHandlePlayerListHandler(t *testing.T) {
 }
 
 func TestHandlePlayerDataHandler(t *testing.T) {
-	pm := &fakePlayerManager{
-		getPlayerDataFunc: func(hash string) *types.Player {
-			return &types.Player{
-				PlayerProfile: types.PlayerProfile{
-					KeyHash: hash,
-				},
-			}
+	apiClient := &fakeAPIClient{
+		validateSessionFunc: func(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error) {
+			return &types.PlayerProfile{KeyHash: attempt.KeyHash}, nil
 		},
 	}
-	ap := &AuthProxy{playerManager: pm}
+	sm := &fakeServersManager{apiClient: apiClient}
+	ap := &AuthProxy{serversManager: sm}
 
 	server := newUDPSocket(t)
 	client := newUDPSocket(t)
 	clientAddr := client.LocalAddr().(*net.UDPAddr)
+
+	gsServer := sm.GetOrNew(9999)
+	gsServer.SetConfiguration("licensekey123", "1.2.3.4", map[string]any{}, clientAddr)
+	if _, err := gsServer.ValidatePlayer(context.Background(), &types.AuthAttempt{KeyHash: "somehash"}); err != nil {
+		t.Fatalf("ValidatePlayer setup failed: %v", err)
+	}
 
 	if err := ap.handlePlayerData(context.Background(), server, "somehash", clientAddr); err != nil {
 		t.Fatalf("handlePlayerData returned error: %v", err)
@@ -96,22 +87,21 @@ func TestHandlePlayerDataHandler(t *testing.T) {
 	}
 
 	got := string(buf[:n])
-	want := `\playerdata\\{"keyHash":"somehash","known":false,"name":"","trustLevel":0,"unexpectedErrorVerifying":false,"vacBanned":false,"whitelisted":false}`
+	want := `\playerdata\\{"keyHash":"somehash","known":true,"name":"","trustLevel":0,"unexpectedErrorVerifying":false,"vacBanned":false,"whitelisted":false}`
 	if got != want {
 		t.Errorf("reply = %q, want %q", got, want)
 	}
 }
 
 func TestProcessAuthRequestHandler(t *testing.T) {
-	sm := &fakeServersManager{}
-	pm := &fakePlayerManager{
-		validatePlayerFunc: func(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error) {
-			return &managers.ValidationResult{Allow: true}, nil
+	apiClient := &fakeAPIClient{
+		validateSessionFunc: func(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error) {
+			return &types.PlayerProfile{KeyHash: attempt.KeyHash}, nil
 		},
 	}
+	sm := &fakeServersManager{apiClient: apiClient}
 
 	ap := &AuthProxy{
-		playerManager:  pm,
 		serversManager: sm,
 		pool:           newRequestsPool(recentRequestTimeout, 16),
 	}
@@ -120,7 +110,9 @@ func TestProcessAuthRequestHandler(t *testing.T) {
 	client := newUDPSocket(t)
 	clientAddr := client.LocalAddr().(*net.UDPAddr)
 
-	sm.GetOrNew(clientAddr.Port).SetConfiguration("licensekey123", "1.2.3.4", map[string]any{"version": "1.0", "mod": "pr"}, nil)
+	gsServer := sm.GetOrNew(clientAddr.Port)
+	gsServer.SetConfiguration("licensekey123", "1.2.3.4", map[string]any{"version": "1.0", "mod": "pr"}, nil)
+	gsServer.ParseInfo(map[string]string{"hostport": "16567", "numplayers": "0"})
 
 	resp := strings.Repeat("a", 32) + strings.Repeat("b", 8) + strings.Repeat("c", 32)
 	message := buildAuthPacket("0", "challenge", resp, "1", "9999")

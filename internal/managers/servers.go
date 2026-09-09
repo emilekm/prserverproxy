@@ -3,6 +3,7 @@ package managers
 import (
 	"context"
 	"log/slog"
+	"net"
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
@@ -17,19 +18,21 @@ const (
 
 	staleServerTimeout  = 300 * time.Second
 	activeServerTimeout = 80 * time.Second
+	playerCacheTimeout  = 120 * time.Second
 )
 
-type updateServerApiClient interface {
+type apiClient interface {
+	validateApiClient
 	UpdateServerInfo(ctx context.Context, licenseKey string, snap types.ServerSnapshot) error
 }
 
 type ServersManager struct {
-	apiClient updateServerApiClient
+	apiClient apiClient
 
 	servers *syncmap.Map[int, *Server]
 }
 
-func NewServersManager(apiClient updateServerApiClient) *ServersManager {
+func NewServersManager(apiClient apiClient) *ServersManager {
 	return &ServersManager{
 		apiClient: apiClient,
 		servers:   &syncmap.Map[int, *Server]{},
@@ -41,8 +44,21 @@ func (sm *ServersManager) GetOrNew(port int) *Server {
 		return server
 	}
 
-	server := NewServer(port)
+	server := NewServer(sm.apiClient, port)
 	sm.servers.Store(port, server)
+	return server
+}
+
+func (sm *ServersManager) FindByPythonAddr(addr *net.UDPAddr) *Server {
+	var server *Server
+	sm.servers.Range(func(key int, value *Server) bool {
+		svAddr := value.PythonAddr()
+		if svAddr != nil && svAddr.String() == addr.String() {
+			server = value
+			return false
+		}
+		return true
+	})
 	return server
 }
 
@@ -68,6 +84,13 @@ func (sm *ServersManager) Run(ctx context.Context) error {
 func (sm *ServersManager) cleanupStaleServers() {
 	helpers.CleanupStaleMapEntries(sm.servers, staleServerTimeout, func(s *Server) time.Time {
 		return s.GetLastKeepAlive()
+	})
+
+	sm.servers.Range(func(key int, s *Server) bool {
+		helpers.CleanupStaleMapEntries(s.knownPlayers, playerCacheTimeout, func(p *types.Player) time.Time {
+			return p.DataTime
+		})
+		return true
 	})
 }
 

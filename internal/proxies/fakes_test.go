@@ -9,26 +9,17 @@ import (
 	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
-type fakePlayerManager struct {
-	validatePlayerFunc func(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error)
-	getPlayerDataFunc  func(hash string) *types.Player
-	whitelistHashFunc  func(hash string) error
+type fakeAPIClient struct {
+	validateSessionFunc func(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error)
 }
 
-func (f *fakePlayerManager) ValidatePlayer(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error) {
-	return f.validatePlayerFunc(ctx, data, info)
-}
-
-func (f *fakePlayerManager) GetPlayerData(hash string) *types.Player {
-	return f.getPlayerDataFunc(hash)
-}
-
-func (f *fakePlayerManager) WhitelistHash(hash string) error {
-	return f.whitelistHashFunc(hash)
+func (f *fakeAPIClient) ValidateSession(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error) {
+	return f.validateSessionFunc(ctx, attempt)
 }
 
 type fakeServersManager struct {
-	servers map[int]*managers.Server
+	apiClient *fakeAPIClient
+	servers   map[int]*managers.Server
 }
 
 func (f *fakeServersManager) GetOrNew(port int) *managers.Server {
@@ -38,9 +29,18 @@ func (f *fakeServersManager) GetOrNew(port int) *managers.Server {
 	if s, ok := f.servers[port]; ok {
 		return s
 	}
-	s := managers.NewServer(port)
+	s := managers.NewServer(f.apiClient, port)
 	f.servers[port] = s
 	return s
+}
+
+func (f *fakeServersManager) FindByPythonAddr(addr *net.UDPAddr) *managers.Server {
+	for _, s := range f.servers {
+		if pa := s.PythonAddr(); pa != nil && pa.String() == addr.String() {
+			return s
+		}
+	}
+	return nil
 }
 
 // newUDPSocket opens a loopback UDP socket for tests to send/receive on,

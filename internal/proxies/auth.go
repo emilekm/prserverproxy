@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
-	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 	"github.com/emilekm/go-prserverproxy/internal/types"
 	"golang.org/x/sync/errgroup"
@@ -24,16 +23,9 @@ const (
 	authProxyBufSize = 16384
 )
 
-type playerManager interface {
-	ValidatePlayer(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error)
-	GetPlayerData(hash string) *types.Player
-	WhitelistHash(hash string) error
-}
-
 type authMsgHandler func(ctx context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error
 
 type AuthProxy struct {
-	playerManager  playerManager
 	serversManager serversManager
 
 	localIP      string
@@ -43,13 +35,11 @@ type AuthProxy struct {
 }
 
 func NewAuthProxy(
-	playerManager playerManager,
 	serversManager serversManager,
 	localIP string,
 	packetFilter *net.IPNet,
 ) *AuthProxy {
 	return &AuthProxy{
-		playerManager:  playerManager,
 		serversManager: serversManager,
 		localIP:        localIP,
 		packetFilter:   packetFilter,
@@ -123,7 +113,16 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 }
 
 func (ap *AuthProxy) handlePlayerData(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
-	player := ap.playerManager.GetPlayerData(payload)
+	var player *types.Player
+	server := ap.serversManager.FindByPythonAddr(addr)
+	if server != nil {
+		player = server.GetPlayerData(payload)
+	}
+
+	if player == nil {
+		player = &types.Player{PlayerProfile: types.PlayerProfile{KeyHash: payload}, Known: false}
+	}
+
 	playerJSON, err := json.Marshal(player)
 	if err != nil {
 		return fmt.Errorf("handle_player_data: %w", err)
@@ -136,9 +135,10 @@ func (ap *AuthProxy) handlePlayerData(_ context.Context, conn *net.UDPConn, payl
 }
 
 func (ap *AuthProxy) handleAddWhitelist(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
-	if err := ap.playerManager.WhitelistHash(payload); err != nil {
-		return fmt.Errorf("error adding to whitelist: %w", err)
-	}
+	// TODO: fix whitelist
+	// if err := ap.playerManager.WhitelistHash(payload); err != nil {
+	// 	return fmt.Errorf("error adding to whitelist: %w", err)
+	// }
 
 	return nil
 }
@@ -210,7 +210,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	gamespyPort := addr.Port
 	server := ap.serversManager.GetOrNew(gamespyPort)
 
-	if server.LicenseKey() == "" {
+	if !server.IsReady() {
 		ap.sendNotOkay(conn, request, addr)
 		return fmt.Errorf("denied a player: server not ready, keyhash %s, serverPort %d", request.Response.KeyHash, gamespyPort)
 	}
@@ -231,7 +231,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		Mod:             info.Mod,
 	}
 
-	result, err := ap.playerManager.ValidatePlayer(ctx, playerAuthReq, info)
+	result, err := server.ValidatePlayer(ctx, playerAuthReq)
 	if err != nil {
 		return fmt.Errorf("error connecting to masterserver, join not denied: %w", err)
 	}
