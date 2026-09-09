@@ -15,8 +15,7 @@ const (
 )
 
 type ruleContext struct {
-	player         types.PlayerProfile
-	whitelisted    bool
+	player         *types.Player
 	allowVACBanned bool
 	minimumTrust   int
 }
@@ -28,7 +27,7 @@ type validationRule interface {
 type whitelistRule struct{}
 
 func (whitelistRule) Check(ctx ruleContext) (ruleVerdict, string) {
-	if ctx.whitelisted {
+	if ctx.player.Whitelisted {
 		return ruleAllow, "Whitelisted"
 	}
 	return ruleNext, ""

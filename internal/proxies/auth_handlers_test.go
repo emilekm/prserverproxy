@@ -2,7 +2,6 @@ package proxies
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"strings"
 	"testing"
@@ -71,8 +70,12 @@ func TestHandlePlayerListHandler(t *testing.T) {
 
 func TestHandlePlayerDataHandler(t *testing.T) {
 	pm := &fakePlayerManager{
-		getPlayerDataFunc: func(hash string) (json.RawMessage, error) {
-			return json.RawMessage(`{"keyHash":"` + hash + `"}`), nil
+		getPlayerDataFunc: func(hash string) *types.Player {
+			return &types.Player{
+				PlayerProfile: types.PlayerProfile{
+					KeyHash: hash,
+				},
+			}
 		},
 	}
 	ap := &AuthProxy{playerManager: pm}
@@ -93,7 +96,7 @@ func TestHandlePlayerDataHandler(t *testing.T) {
 	}
 
 	got := string(buf[:n])
-	want := `\playerdata\\{"keyHash":"somehash"}`
+	want := `\playerdata\\{"keyHash":"somehash","known":false,"name":"","trustLevel":0,"unexpectedErrorVerifying":false,"vacBanned":false,"whitelisted":false}`
 	if got != want {
 		t.Errorf("reply = %q, want %q", got, want)
 	}

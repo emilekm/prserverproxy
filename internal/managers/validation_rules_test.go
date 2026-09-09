@@ -18,7 +18,10 @@ func TestWhitelistRule(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			verdict, _ := whitelistRule{}.Check(ruleContext{whitelisted: tt.whitelisted})
+			ctx := ruleContext{
+				player: &types.Player{Whitelisted: tt.whitelisted},
+			}
+			verdict, _ := whitelistRule{}.Check(ctx)
 			if verdict != tt.wantVerdict {
 				t.Errorf("verdict = %v, want %v", verdict, tt.wantVerdict)
 			}
@@ -41,7 +44,7 @@ func TestVACBanRule(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := ruleContext{
-				player:         types.PlayerProfile{VACBanned: tt.vacBanned},
+				player:         &types.Player{PlayerProfile: types.PlayerProfile{VACBanned: tt.vacBanned}},
 				allowVACBanned: tt.allowVACBanned,
 			}
 			verdict, _ := vacBanRule{}.Check(ctx)
@@ -68,7 +71,7 @@ func TestTrustLevelRule(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := ruleContext{
-				player:       types.PlayerProfile{TrustLevel: tt.trustLevel},
+				player:       &types.Player{PlayerProfile: types.PlayerProfile{TrustLevel: tt.trustLevel}},
 				minimumTrust: tt.minimumTrust,
 			}
 			verdict, reason := trustLevelRule{}.Check(ctx)
@@ -86,8 +89,10 @@ func TestTrustLevelRule(t *testing.T) {
 // short-circuits even when the player is VAC banned and under-trust.
 func TestRunValidationRulesPrecedence(t *testing.T) {
 	allow, reason := runValidationRules(ruleContext{
-		player:         types.PlayerProfile{VACBanned: true, TrustLevel: 0},
-		whitelisted:    true,
+		player: &types.Player{
+			PlayerProfile: types.PlayerProfile{VACBanned: true, TrustLevel: 0},
+			Whitelisted:   true,
+		},
 		allowVACBanned: false,
 		minimumTrust:   10,
 	})

@@ -26,7 +26,7 @@ const (
 
 type playerManager interface {
 	ValidatePlayer(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error)
-	GetPlayerData(hash string) (json.RawMessage, error)
+	GetPlayerData(hash string) *types.Player
 	WhitelistHash(hash string) error
 }
 
@@ -123,9 +123,10 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 }
 
 func (ap *AuthProxy) handlePlayerData(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
-	playerJSON, err := ap.playerManager.GetPlayerData(payload)
+	player := ap.playerManager.GetPlayerData(payload)
+	playerJSON, err := json.Marshal(player)
 	if err != nil {
-		return fmt.Errorf("error getting player data: %w", err)
+		return fmt.Errorf("handle_player_data: %w", err)
 	}
 
 	packet := append([]byte(`\playerdata\\`), playerJSON...)
@@ -209,8 +210,7 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	gamespyPort := addr.Port
 	server := ap.serversManager.GetOrNew(gamespyPort)
 
-	info := server.GetServerInfo()
-	if info.LicenseKey == "" {
+	if server.LicenseKey() == "" {
 		ap.sendNotOkay(conn, request, addr)
 		return fmt.Errorf("denied a player: server not ready, keyhash %s, serverPort %d", request.Response.KeyHash, gamespyPort)
 	}
@@ -218,6 +218,8 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	if ap.pool.checkAndAdd(request.Resp) {
 		return nil
 	}
+
+	info := server.GetServerInfo()
 
 	playerAuthReq := &types.AuthAttempt{
 		IP:              request.IP,

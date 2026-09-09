@@ -2,7 +2,6 @@ package managers
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -54,7 +53,13 @@ func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *types.A
 		return nil, fmt.Errorf("API validation failed: %w", err)
 	}
 
-	allow, reason := pm.addPlayerAndCheckPoints(*profile, info.AllowVACBanned, info.MinimumTrust)
+	player := pm.addPlayer(*profile)
+
+	allow, reason := runValidationRules(ruleContext{
+		player:         player,
+		allowVACBanned: info.AllowVACBanned,
+		minimumTrust:   info.MinimumTrust,
+	})
 
 	result := &ValidationResult{
 		Allow: allow,
@@ -68,14 +73,14 @@ func (pm *PlayerManager) ValidatePlayer(ctx context.Context, playerAuth *types.A
 	return result, nil
 }
 
-func (pm *PlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
+func (pm *PlayerManager) GetPlayerData(hash string) *types.Player {
 	var player *types.Player
 	var exists bool
 	if player, exists = pm.knownPlayers.Load(hash); !exists {
 		player = &types.Player{PlayerProfile: types.PlayerProfile{KeyHash: hash}, Known: false}
 	}
 
-	return json.Marshal(player)
+	return player
 }
 
 func (pm *PlayerManager) addPlayerMSError(keyHash string) {
@@ -89,7 +94,7 @@ func (pm *PlayerManager) addPlayerMSError(keyHash string) {
 	})
 }
 
-func (pm *PlayerManager) addPlayerAndCheckPoints(playerData types.PlayerProfile, allowVACBanned bool, minimumTrust int) (bool, string) {
+func (pm *PlayerManager) addPlayer(playerData types.PlayerProfile) *types.Player {
 	isWhitelisted := pm.whitelist.IsWhitelisted(playerData.KeyHash, playerData.Name)
 
 	player := &types.Player{
@@ -99,13 +104,7 @@ func (pm *PlayerManager) addPlayerAndCheckPoints(playerData types.PlayerProfile,
 		DataTime:      time.Now(),
 	}
 	pm.knownPlayers.Store(playerData.KeyHash, player)
-
-	return runValidationRules(ruleContext{
-		player:         playerData,
-		whitelisted:    isWhitelisted,
-		allowVACBanned: allowVACBanned,
-		minimumTrust:   minimumTrust,
-	})
+	return player
 }
 
 func (pm *PlayerManager) Run(ctx context.Context) error {

@@ -2,7 +2,6 @@ package proxies
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"testing"
 
@@ -12,7 +11,7 @@ import (
 
 type fakePlayerManager struct {
 	validatePlayerFunc func(ctx context.Context, data *types.AuthAttempt, info managers.ServerInfo) (*managers.ValidationResult, error)
-	getPlayerDataFunc  func(hash string) (json.RawMessage, error)
+	getPlayerDataFunc  func(hash string) *types.Player
 	whitelistHashFunc  func(hash string) error
 }
 
@@ -20,7 +19,7 @@ func (f *fakePlayerManager) ValidatePlayer(ctx context.Context, data *types.Auth
 	return f.validatePlayerFunc(ctx, data, info)
 }
 
-func (f *fakePlayerManager) GetPlayerData(hash string) (json.RawMessage, error) {
+func (f *fakePlayerManager) GetPlayerData(hash string) *types.Player {
 	return f.getPlayerDataFunc(hash)
 }
 
