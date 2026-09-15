@@ -61,11 +61,12 @@ func (s *Server) addPlayerMSError(keyHash string) {
 func (s *Server) addPlayer(playerData types.PlayerProfile) *types.Player {
 	// TODO: enable whitelist
 	// isWhitelisted := s.whitelist.IsWhitelisted(playerData.KeyHash, playerData.Name)
+	isWhitelisted := false
 
 	player := &types.Player{
 		PlayerProfile: playerData,
 		Known:         true,
-		Whitelisted:   false,
+		Whitelisted:   isWhitelisted,
 		DataTime:      time.Now(),
 	}
 	s.knownPlayers.Store(player.KeyHash, player)
