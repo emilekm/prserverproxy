@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
 const (
@@ -27,33 +29,15 @@ func NewClient(timeout time.Duration) *Client {
 	}
 }
 
-type AuthRequest struct {
-	IP              string `json:"ip"`
-	ServerToken     string `json:"servertoken"`
-	KeyHash         string `json:"keyhash"`
-	ClientToken     string `json:"clienttoken"`
-	ValidationToken string `json:"validationtoken"`
-	Version         string `json:"version"`
-	Mod             string `json:"mod"`
-}
-
-type AuthResponse struct {
-	KeyHash    string         `json:"keyHash"`
-	Name       string         `json:"name"`
-	TrustLevel int            `json:"trustLevel"`
-	VACBanned  bool           `json:"vacBanned"`
-	RawData    map[string]any `json:"-"`
-}
-
-func (c *Client) ValidateSession(ctx context.Context, req *AuthRequest) (*AuthResponse, error) {
-	httpReq, err := c.postWithData(ctx, URLProfileData, req)
+func (c *Client) ValidateSession(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error) {
+	httpReq, err := c.postWithData(ctx, URLProfileData, attempt)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 
@@ -64,42 +48,35 @@ func (c *Client) ValidateSession(ctx context.Context, req *AuthRequest) (*AuthRe
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, err
 	}
 
-	var authResp AuthResponse
+	var authResp types.PlayerProfile
 	if err := json.Unmarshal(body, &authResp); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal response: %w", err)
+		return nil, err
 	}
 
 	var raw map[string]any
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal raw response: %w", err)
+		return nil, err
 	}
+
 	authResp.RawData = raw
 
 	return &authResp, nil
 }
 
-type ServerInfoRequest struct {
-	ServerIP   string            `json:"ServerIp"`
-	QueryPort  int               `json:"QueryPort"`
-	Properties map[string]string `json:"Properties"`
-	Config     map[string]any    `json:"Config"`
-	Players    []json.RawMessage `json:"Players"`
-}
-
-func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, req *ServerInfoRequest) error {
-	httpReq, err := c.postWithData(ctx, URLServerInfo, req)
+func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, snap types.ServerSnapshot) error {
+	httpReq, err := c.postWithData(ctx, URLServerInfo, snap)
 	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
+		return err
 	}
 
 	httpReq.Header.Set("PR-license-key", licenseKey)
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return fmt.Errorf("request failed: %w", err)
+		return err
 	}
 	defer resp.Body.Close()
 

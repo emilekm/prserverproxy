@@ -1,0 +1,75 @@
+package managers
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/emilekm/go-prserverproxy/internal/types"
+)
+
+type ValidationResult struct {
+	Allow    bool
+	DenyData map[string]any
+}
+
+func (s *Server) ValidatePlayer(ctx context.Context, playerAuth *types.AuthAttempt) (*ValidationResult, error) {
+	profile, err := s.apiClient.ValidateSession(ctx, *playerAuth)
+	if err != nil {
+		s.addPlayerMSError(playerAuth.KeyHash)
+		return nil, fmt.Errorf("API validation failed: %w", err)
+	}
+
+	player := s.addPlayer(*profile)
+
+	info := s.GetServerInfo()
+
+	allow, reason := runValidationRules(ruleContext{
+		player:         player,
+		allowVACBanned: info.AllowVACBanned,
+		minimumTrust:   info.MinimumTrust,
+	})
+
+	result := &ValidationResult{
+		Allow: allow,
+	}
+
+	if !allow {
+		result.DenyData = profile.RawData
+		result.DenyData["denyReason"] = reason
+	}
+
+	return result, nil
+}
+
+func (s *Server) GetPlayerData(hash string) *types.Player {
+	p, _ := s.knownPlayers.Load(hash)
+	return p
+}
+
+func (s *Server) addPlayerMSError(keyHash string) {
+	s.knownPlayers.LoadOrStore(keyHash, &types.Player{
+		PlayerProfile: types.PlayerProfile{
+			KeyHash: keyHash,
+		},
+		Known:                    true,
+		UnexpectedErrorVerifying: true,
+		DataTime:                 time.Now(),
+	})
+}
+
+func (s *Server) addPlayer(playerData types.PlayerProfile) *types.Player {
+	// TODO: enable whitelist
+	// isWhitelisted := s.whitelist.IsWhitelisted(playerData.KeyHash, playerData.Name)
+	isWhitelisted := false
+
+	player := &types.Player{
+		PlayerProfile: playerData,
+		Known:         true,
+		Whitelisted:   isWhitelisted,
+		DataTime:      time.Now(),
+	}
+	s.knownPlayers.Store(player.KeyHash, player)
+
+	return player
+}

@@ -1,6 +1,7 @@
 package managers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -9,8 +10,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
+	"github.com/emilekm/go-prserverproxy/internal/types"
+	syncmap "github.com/zolstein/sync-map"
 )
+
+type validateApiClient interface {
+	ValidateSession(ctx context.Context, attempt types.AuthAttempt) (*types.PlayerProfile, error)
+}
 
 // ServerInfo is used by ServersManager and AuthProxy for activity checks and auth validation.
 type ServerInfo struct {
@@ -38,15 +44,19 @@ type ServerState struct {
 }
 
 type Server struct {
+	apiClient validateApiClient
+
 	mu            sync.RWMutex
 	port          int
 	lastKeepAlive time.Time
 	ready         bool
 	state         ServerState
+	knownPlayers  *syncmap.Map[string, *types.Player]
 }
 
-func NewServer(port int) *Server {
+func NewServer(apiClient validateApiClient, port int) *Server {
 	return &Server{
+		apiClient:     apiClient,
 		port:          port,
 		lastKeepAlive: time.Now(),
 		state: ServerState{
@@ -54,6 +64,7 @@ func NewServer(port int) *Server {
 			Config:     make(map[string]any),
 			Players:    make([]json.RawMessage, 0),
 		},
+		knownPlayers: &syncmap.Map[string, *types.Player]{},
 	}
 }
 
@@ -65,8 +76,7 @@ func (s *Server) GetServerInfo() ServerInfo {
 
 // UpdatePayload is used by ServersManager to build the API request for a server update.
 // ToAPIRequest builds the master server update request for this server.
-// Returns the license key separately as it is used as an HTTP header, not in the body.
-func (s *Server) ToAPIRequest() (licenseKey string, req *api.ServerInfoRequest) {
+func (s *Server) ToAPIRequest() (snapshot types.ServerSnapshot) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -76,13 +86,19 @@ func (s *Server) ToAPIRequest() (licenseKey string, req *api.ServerInfoRequest) 
 	configCopy := make(map[string]any, len(s.state.Config))
 	maps.Copy(configCopy, s.state.Config)
 
-	return s.state.LicenseKey, &api.ServerInfoRequest{
+	return types.ServerSnapshot{
 		ServerIP:   s.state.ServerIP,
 		QueryPort:  s.port,
 		Properties: propsCopy,
 		Config:     configCopy,
 		Players:    slices.Clone(s.state.Players),
 	}
+}
+
+func (s *Server) LicenseKey() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.LicenseKey
 }
 
 // PythonAddr returns the UDP address of the game server's Python layer.
