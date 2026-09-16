@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-// buildAuthPacket assembles a GameSpy-style \auth\ packet in the exact shape
-// authPacketRe expects, matching the decoded (post-XOR) format described in
-// dataflow.md. Not a literal packet capture, but structurally identical to
-// what the game server sends.
+// buildAuthPacket assembles the payload authPacketRe expects: the decoded
+// (post-XOR) \auth\\pid\... packet after protocol.SplitTopic has already
+// stripped the leading \auth\\ topic, which is what processAuthRequest
+// actually receives.
 func buildAuthPacket(pid, ch, resp, ip, skey string) string {
-	return `\auth\\pid\` + pid + `\ch\` + ch + `\resp\` + resp + `\ip\` + ip + `\skey\` + skey + `\reqproof\1\`
+	return `pid\` + pid + `\ch\` + ch + `\resp\` + resp + `\ip\` + ip + `\skey\` + skey + `\reqproof\1\`
 }
 
 func TestParseAuthRequest(t *testing.T) {

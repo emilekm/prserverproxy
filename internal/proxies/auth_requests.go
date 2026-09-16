@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	authPacketRe = regexp.MustCompile(`^\\auth\\\\pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
+	authPacketRe = regexp.MustCompile(`^pid\\(\d*)\\ch\\(.*)\\resp\\(.*)\\ip\\(-?\d*)\\skey\\(\d*)\\reqproof\\1\\$`)
 	clientRespRe = regexp.MustCompile(`^[0-9a-f]{72}$`)
 
 	errAuthPacketNotParsed     = errors.New("could not parse auth packet")
