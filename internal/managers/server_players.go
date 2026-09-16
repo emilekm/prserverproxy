@@ -2,9 +2,11 @@ package managers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/emilekm/go-prserverproxy/internal/api"
 	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
@@ -16,6 +18,13 @@ type ValidationResult struct {
 func (s *Server) ValidatePlayer(ctx context.Context, playerAuth *types.AuthAttempt) (*ValidationResult, error) {
 	profile, err := s.apiClient.ValidateSession(ctx, *playerAuth)
 	if err != nil {
+		if errors.Is(err, api.ErrInvalidAuth) {
+			return &ValidationResult{
+				Allow:    false,
+				DenyData: map[string]any{"denyReason": "invalid auth"},
+			}, nil
+		}
+
 		s.addPlayerMSError(playerAuth.KeyHash)
 		return nil, fmt.Errorf("API validation failed: %w", err)
 	}

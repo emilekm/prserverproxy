@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,6 +18,10 @@ const (
 	URLProfileData = "https://servers.realitymod.com/api/auth/session"
 	URLServerInfo  = "https://servers.realitymod.com/api/ServerInfo"
 )
+
+// ErrInvalidAuth indicates the API rejected the session as not found (HTTP 404),
+// meaning the player's auth is invalid rather than the API being unreachable/erroring.
+var ErrInvalidAuth = errors.New("invalid auth")
 
 type Client struct {
 	httpClient *http.Client
@@ -51,6 +56,9 @@ func (c *Client) ValidateSession(ctx context.Context, attempt types.AuthAttempt)
 
 	if resp.StatusCode != http.StatusOK {
 		slog.Debug("api_response_payload", "url", URLProfileData, "payload", string(body))
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: HTTP %d: %s", ErrInvalidAuth, resp.StatusCode, string(body))
+		}
 		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
