@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -41,14 +42,16 @@ func (c *Client) ValidateSession(ctx context.Context, attempt types.AuthAttempt)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
-	}
-
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+
+	slog.Debug("api_response", "url", URLProfileData, "status", resp.StatusCode)
+
+	if resp.StatusCode != http.StatusOK {
+		slog.Debug("api_response_payload", "url", URLProfileData, "payload", string(body))
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
 	var authResp types.PlayerProfile
@@ -80,8 +83,15 @@ func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, snap t
 	}
 	defer resp.Body.Close()
 
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+
+	slog.Debug("api_response", "url", URLServerInfo, "status", resp.StatusCode)
+
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		slog.Debug("api_response_payload", "url", URLServerInfo, "payload", string(body))
 		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
@@ -93,6 +103,8 @@ func (c *Client) postWithData(ctx context.Context, url string, data any) (*http.
 	if err != nil {
 		return nil, err
 	}
+
+	slog.Debug("api_request", "url", url, "payload", string(jsonData))
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {
