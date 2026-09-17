@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
+	applog "github.com/emilekm/go-prserverproxy/internal/log"
 	"github.com/emilekm/go-prserverproxy/internal/types"
 	syncmap "github.com/zolstein/sync-map"
 	"golang.org/x/sync/errgroup"
@@ -68,7 +69,7 @@ func (sm *ServersManager) Run(ctx context.Context) error {
 	gerr.Go(func() error {
 		return helpers.RunPeriodicTask(ctx, statusUpdateInterval, func() {
 			sm.cleanupStaleServers()
-			sm.printStatus()
+			sm.printStatus(ctx)
 		})
 	})
 
@@ -94,9 +95,11 @@ func (sm *ServersManager) cleanupStaleServers() {
 	})
 }
 
-func (sm *ServersManager) printStatus() {
+func (sm *ServersManager) printStatus(ctx context.Context) {
 	sm.servers.Range(func(key int, server *Server) bool {
-		slog.Info("Server status", "info", server.String())
+		slog.LogAttrs(ctx, slog.LevelInfo, "Server status",
+			slog.String("status", server.String()),
+		)
 		return true
 	})
 }
@@ -109,7 +112,10 @@ func (sm *ServersManager) updateMasterServers(ctx context.Context) {
 			licenseKey := server.LicenseKey()
 			err := sm.apiClient.UpdateServerInfo(ctx, licenseKey, req)
 			if err != nil {
-				slog.Error("Failed to update server", "port", server.GetPort(), "error", err)
+				slog.LogAttrs(ctx, slog.LevelError, "Failed to update server",
+					applog.GSPort(server.GetPort()),
+					applog.Error(err),
+				)
 			}
 		}
 

@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"time"
 
+	applog "github.com/emilekm/go-prserverproxy/internal/log"
+
 	"github.com/emilekm/go-prserverproxy/internal/api"
 	"github.com/emilekm/go-prserverproxy/internal/managers"
 	"github.com/emilekm/go-prserverproxy/internal/proxies"
@@ -26,10 +28,12 @@ const (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("Error running proxy", "error", err)
+		slog.LogAttrs(context.TODO(), slog.LevelError, "proxy",
+			applog.Error(err),
+		)
 		os.Exit(1)
 	}
-	slog.Info("Proxy exited successfully")
+	slog.LogAttrs(context.TODO(), slog.LevelInfo, "Proxy exited successfully")
 }
 
 func run() error {

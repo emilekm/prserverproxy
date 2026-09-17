@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 
+	applog "github.com/emilekm/go-prserverproxy/internal/log"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -26,7 +27,10 @@ func listenAndServeUDP(ctx context.Context, name, localIP string, port, bufSize 
 	}
 	defer conn.Close()
 
-	slog.Info(name+" bound", "ip", localIP, "port", port)
+	slog.LogAttrs(ctx, slog.LevelInfo, name+" bound",
+		slog.String("ip", localIP),
+		slog.Int("port", port),
+	)
 
 	gerr, ctx := errgroup.WithContext(ctx)
 
@@ -48,7 +52,9 @@ func readUDPLoop(ctx context.Context, conn *net.UDPConn, bufSize int, filter *ne
 	for {
 		n, remoteAddr, err := conn.ReadFromUDP(buf)
 		if err != nil {
-			slog.Error("Error reading from UDP", "error", err)
+			slog.LogAttrs(ctx, slog.LevelError, "Error reading from UDP",
+				applog.Error(err),
+			)
 			return err
 		}
 

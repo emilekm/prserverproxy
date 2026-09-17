@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/emilekm/go-prserverproxy/internal/helpers"
+	applog "github.com/emilekm/go-prserverproxy/internal/log"
 	"github.com/emilekm/go-prserverproxy/internal/types"
 )
 
@@ -52,10 +54,16 @@ func (c *Client) ValidateSession(ctx context.Context, attempt types.AuthAttempt)
 		return nil, err
 	}
 
-	slog.Debug("api_response", "url", URLProfileData, "status", resp.StatusCode)
+	slog.LogAttrs(ctx, slog.LevelDebug, "api_response",
+		applog.URL(URLProfileData),
+		applog.Status(resp.StatusCode),
+	)
 
 	if resp.StatusCode != http.StatusOK {
-		slog.Debug("api_response_payload", "url", URLProfileData, "payload", string(body))
+		slog.LogAttrs(ctx, slog.LevelDebug, "api_response_payload",
+			applog.URL(URLProfileData),
+			applog.Payload(helpers.Truncate(string(body), 200)),
+		)
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w: HTTP %d: %s", ErrInvalidAuth, resp.StatusCode, string(body))
 		}
@@ -96,10 +104,16 @@ func (c *Client) UpdateServerInfo(ctx context.Context, licenseKey string, snap t
 		return err
 	}
 
-	slog.Debug("api_response", "url", URLServerInfo, "status", resp.StatusCode)
+	slog.LogAttrs(ctx, slog.LevelDebug, "api_response",
+		applog.URL(URLServerInfo),
+		applog.Status(resp.StatusCode),
+	)
 
 	if resp.StatusCode != http.StatusOK {
-		slog.Debug("api_response_payload", "url", URLServerInfo, "payload", string(body))
+		slog.LogAttrs(ctx, slog.LevelDebug, "api_response_payload",
+			applog.URL(URLServerInfo),
+			applog.Payload(helpers.Truncate(string(body), 200)),
+		)
 		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
@@ -112,7 +126,10 @@ func (c *Client) postWithData(ctx context.Context, url string, data any) (*http.
 		return nil, err
 	}
 
-	slog.Debug("api_request", "url", url, "payload", string(jsonData))
+	slog.LogAttrs(ctx, slog.LevelDebug, "api_request",
+		applog.URL(url),
+		applog.Payload(helpers.Truncate(string(jsonData), 200)),
+	)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {

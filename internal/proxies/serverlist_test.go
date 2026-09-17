@@ -13,7 +13,7 @@ func TestHandleKeepAlive(t *testing.T) {
 	before := server.GetLastKeepAlive()
 
 	time.Sleep(time.Millisecond)
-	p.handleKeepAlive(server)
+	p.handleKeepAlive(server, 12345)
 
 	if !server.GetLastKeepAlive().After(before) {
 		t.Error("KeepAlive timestamp was not updated")
@@ -30,7 +30,7 @@ func TestHandleServerInfo(t *testing.T) {
 		"numplayers", "0",
 	)
 
-	p.handleServerInfo(server, payload)
+	p.handleServerInfo(server, payload, 12345)
 
 	info := server.GetServerInfo()
 	if info.HostPort != "16567" {

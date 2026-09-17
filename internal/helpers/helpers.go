@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	syncmap "github.com/zolstein/sync-map"
@@ -20,6 +21,14 @@ func CleanupStaleMapEntries[K comparable, V any](m *syncmap.Map[K, V], timeout t
 
 		return true
 	})
+}
+
+func Truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+
+	return fmt.Sprintf("%s... (truncated, %d bytes total)", s[:max], len(s))
 }
 
 func RunPeriodicTask(ctx context.Context, interval time.Duration, task func()) error {

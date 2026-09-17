@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/emilekm/go-prserverproxy/internal/helpers"
+	applog "github.com/emilekm/go-prserverproxy/internal/log"
 	"github.com/emilekm/go-prserverproxy/internal/protocol"
 	"github.com/emilekm/go-prserverproxy/internal/types"
 	"golang.org/x/sync/errgroup"
@@ -65,7 +66,10 @@ func (ap *AuthProxy) Run(ctx context.Context, port int) error {
 
 func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data []byte, addr *net.UDPAddr) {
 	dataStr := string(data)
-	slog.Debug("Received packet in auth proxy", "from", addr.String(), "data", dataStr)
+	slog.LogAttrs(ctx, slog.LevelDebug, "Received packet in auth proxy",
+		applog.From(addr.String()),
+		applog.Data(helpers.Truncate(dataStr, 200)),
+	)
 
 	topic, payload := protocol.SplitTopic(dataStr)
 
@@ -84,13 +88,18 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	if handler != nil {
 		err := handler(ctx, conn, payload, addr)
 		if err != nil {
-			slog.Error("auth_proxy_plain", "error", err)
+			slog.LogAttrs(ctx, slog.LevelError, "auth_proxy_plain",
+				applog.Error(err),
+			)
 		}
 		return
 	}
 
 	decoded := protocol.XorGameSpy(data)
-	slog.Debug("Received xored packet in auth proxy", "from", addr.String(), "decoded", string(decoded))
+	slog.LogAttrs(ctx, slog.LevelDebug, "Received xored packet in auth proxy",
+		applog.From(addr.String()),
+		applog.Decoded(helpers.Truncate(string(decoded), 200)),
+	)
 
 	topic, payload = protocol.SplitTopic(string(decoded))
 
@@ -104,12 +113,16 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 	if handler != nil {
 		err := handler(ctx, conn, payload, addr)
 		if err != nil {
-			slog.Error("auth_proxy_decoded", "error", err)
+			slog.LogAttrs(ctx, slog.LevelError, "auth_proxy_decoded",
+				applog.Error(err),
+			)
 		}
 		return
 	}
 
-	slog.Warn("Unknown auth message", "message", decoded)
+	slog.LogAttrs(ctx, slog.LevelWarn, "Unknown auth message",
+		applog.Decoded(string(decoded)),
+	)
 }
 
 func (ap *AuthProxy) handlePlayerData(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
@@ -216,7 +229,9 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	if !server.IsReady() {
 		err := serverConn.SendAuthOK(addr, request.Response.KeyHash, request.SKey)
 		if err != nil {
-			slog.Warn("auth_req_sv_not_ready", "error", err)
+			slog.LogAttrs(ctx, slog.LevelWarn, "auth_req_sv_not_ready",
+				applog.Error(err),
+			)
 		}
 		return fmt.Errorf("denied a player: server not ready, keyhash %s, serverPort %d", request.Response.KeyHash, gamespyPort)
 	}
@@ -240,18 +255,24 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	if !result.Allow {
 		err := serverConn.SendAuthDenied(addr, request.Response.KeyHash, request.SKey)
 		if err != nil {
-			slog.Warn("auth_req_send_denied", "error", err)
+			slog.LogAttrs(ctx, slog.LevelWarn, "auth_req_send_denied",
+				applog.Error(err),
+			)
 		}
 		err = serverConn.SendJoinDeniedReport(server.PythonAddr(), result.DenyData)
 		if err != nil {
-			slog.Warn("auth_req_send_denied_report", "error", err)
+			slog.LogAttrs(ctx, slog.LevelWarn, "auth_req_send_denied_report",
+				applog.Error(err),
+			)
 		}
 		return nil
 	}
 
 	err = serverConn.SendAuthOK(addr, request.Response.KeyHash, request.SKey)
 	if err != nil {
-		slog.Warn("auth_req_send_ok", "error", err)
+		slog.LogAttrs(ctx, slog.LevelWarn, "auth_req_send_ok",
+			applog.Error(err),
+		)
 	}
 
 	return nil
