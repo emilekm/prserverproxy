@@ -15,23 +15,30 @@ type ValidationResult struct {
 	DenyData map[string]any
 }
 
-func (s *Server) ValidatePlayer(ctx context.Context, playerAuth *types.AuthAttempt) (*ValidationResult, error) {
-	profile, err := s.apiClient.ValidateSession(ctx, *playerAuth)
+func (s *Server) ValidatePlayer(ctx context.Context, data types.ValidatePlayer) (*ValidationResult, error) {
+	info := s.GetServerInfo()
+
+	profile, err := s.apiClient.ValidateSession(ctx, types.AuthAttempt{
+		ValidatePlayer: data,
+		Mod:            info.Mod,
+		Version:        info.Version,
+	})
 	if err != nil {
 		if errors.Is(err, api.ErrInvalidAuth) {
 			return &ValidationResult{
-				Allow:    false,
-				DenyData: map[string]any{"denyReason": "invalid auth"},
+				Allow: false,
+				DenyData: map[string]any{
+					"denyReason": "invalid auth",
+					"keyHash":    data.KeyHash,
+				},
 			}, nil
 		}
 
-		s.addPlayerMSError(playerAuth.KeyHash)
+		s.addPlayerMSError(data.KeyHash)
 		return nil, fmt.Errorf("API validation failed: %w", err)
 	}
 
 	player := s.addPlayer(*profile)
-
-	info := s.GetServerInfo()
 
 	allow, reason := runValidationRules(ruleContext{
 		player:         player,
@@ -51,8 +58,11 @@ func (s *Server) ValidatePlayer(ctx context.Context, playerAuth *types.AuthAttem
 	return result, nil
 }
 
-func (s *Server) GetPlayerData(hash string) *types.Player {
-	p, _ := s.knownPlayers.Load(hash)
+func (s *Server) GetPlayerData(keyHash string) *types.Player {
+	p, exists := s.knownPlayers.Load(keyHash)
+	if !exists {
+		return &types.Player{PlayerProfile: types.PlayerProfile{KeyHash: keyHash}, Known: false}
+	}
 	return p
 }
 

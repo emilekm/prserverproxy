@@ -71,7 +71,7 @@ func TestHandlePlayerDataHandler(t *testing.T) {
 
 	gsServer := sm.GetOrNew(9999)
 	gsServer.SetConfiguration("licensekey123", "1.2.3.4", map[string]any{}, clientAddr)
-	if _, err := gsServer.ValidatePlayer(context.Background(), &types.AuthAttempt{KeyHash: "somehash"}); err != nil {
+	if _, err := gsServer.ValidatePlayer(context.Background(), types.ValidatePlayer{KeyHash: "somehash"}); err != nil {
 		t.Fatalf("ValidatePlayer setup failed: %v", err)
 	}
 

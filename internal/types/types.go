@@ -6,14 +6,18 @@ import (
 	"time"
 )
 
-type AuthAttempt struct {
+type ValidatePlayer struct {
 	IP              string `json:"ip"`
 	ServerToken     string `json:"servertoken"`
 	KeyHash         string `json:"keyhash"`
 	ClientToken     string `json:"clienttoken"`
 	ValidationToken string `json:"validationtoken"`
-	Version         string `json:"version"`
-	Mod             string `json:"mod"`
+}
+
+type AuthAttempt struct {
+	ValidatePlayer
+	Version string `json:"version"`
+	Mod     string `json:"mod"`
 }
 
 type PlayerProfile struct {

@@ -113,23 +113,21 @@ func (ap *AuthProxy) handlePacket(ctx context.Context, conn *net.UDPConn, data [
 }
 
 func (ap *AuthProxy) handlePlayerData(_ context.Context, conn *net.UDPConn, payload string, addr *net.UDPAddr) error {
-	var player *types.Player
+	serverConn := newServerConn(conn)
+
 	server := ap.serversManager.FindByPythonAddr(addr)
-	if server != nil {
-		player = server.GetPlayerData(payload)
+	if server == nil {
+		err := serverConn.SendPlayerData(addr, &types.Player{PlayerProfile: types.PlayerProfile{KeyHash: payload}, Known: false})
+		if err != nil {
+			return fmt.Errorf("handle_player_data_no_server: %w", err)
+		}
+		return fmt.Errorf("handle_player_data_no_server")
 	}
-
-	if player == nil {
-		player = &types.Player{PlayerProfile: types.PlayerProfile{KeyHash: payload}, Known: false}
-	}
-
-	playerJSON, err := json.Marshal(player)
+	player := server.GetPlayerData(payload)
+	err := serverConn.SendPlayerData(addr, player)
 	if err != nil {
 		return fmt.Errorf("handle_player_data: %w", err)
 	}
-
-	packet := append([]byte(`\playerdata\\`), playerJSON...)
-	conn.WriteToUDP(packet, addr)
 
 	return nil
 }
@@ -196,12 +194,17 @@ func (ap *AuthProxy) handlePlayerList(_ context.Context, conn *net.UDPConn, payl
 }
 
 func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, data string, addr *net.UDPAddr) error {
+	serverConn := newServerConn(conn)
+
 	request, err := parseAuthRequest(data)
 	if err != nil {
 		if errors.Is(err, errAuthPacketNotParsed) {
 			return fmt.Errorf("could not parse auth request, data %q: %w", data, err)
 		} else if errors.Is(err, errClientResponseNotParsed) {
-			ap.sendNotOkay(conn, request, addr)
+			err := serverConn.SendAuthDenied(addr, request.Response.KeyHash, request.SKey)
+			if err != nil {
+				return fmt.Errorf("auth_req_send_denied: %w", err)
+			}
 			return err
 		}
 		return err
@@ -211,7 +214,10 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 	server := ap.serversManager.GetOrNew(gamespyPort)
 
 	if !server.IsReady() {
-		ap.sendNotOkay(conn, request, addr)
+		err := serverConn.SendAuthOK(addr, request.Response.KeyHash, request.SKey)
+		if err != nil {
+			slog.Warn("auth_req_sv_not_ready", "error", err)
+		}
 		return fmt.Errorf("denied a player: server not ready, keyhash %s, serverPort %d", request.Response.KeyHash, gamespyPort)
 	}
 
@@ -219,57 +225,34 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 		return nil
 	}
 
-	info := server.GetServerInfo()
-
-	playerAuthReq := &types.AuthAttempt{
+	result, err := server.ValidatePlayer(ctx, types.ValidatePlayer{
 		IP:              request.IP,
 		ServerToken:     request.Ch,
 		KeyHash:         request.Response.KeyHash,
 		ClientToken:     request.Response.ClientToken,
 		ValidationToken: request.Response.ValidationToken,
-		Version:         info.Version,
-		Mod:             info.Mod,
-	}
+	})
 
-	result, err := server.ValidatePlayer(ctx, playerAuthReq)
 	if err != nil {
-		return fmt.Errorf("error connecting to masterserver, join not denied: %w", err)
+		return fmt.Errorf("auth_req_validate: %w", err)
 	}
 
-	if result.Allow {
-		ap.sendOkay(conn, request, addr)
-	} else {
-		ap.sendNotOkay(conn, request, addr)
-		ap.sendJoinDeniedReport(conn, result.DenyData, server.PythonAddr())
+	if !result.Allow {
+		err := serverConn.SendAuthDenied(addr, request.Response.KeyHash, request.SKey)
+		if err != nil {
+			slog.Warn("auth_req_send_denied", "error", err)
+		}
+		err = serverConn.SendJoinDeniedReport(server.PythonAddr(), result.DenyData)
+		if err != nil {
+			slog.Warn("auth_req_send_denied_report", "error", err)
+		}
+		return nil
+	}
+
+	err = serverConn.SendAuthOK(addr, request.Response.KeyHash, request.SKey)
+	if err != nil {
+		slog.Warn("auth_req_send_ok", "error", err)
 	}
 
 	return nil
-}
-
-func (ap *AuthProxy) sendOkay(conn *net.UDPConn, request *authRequest, addr *net.UDPAddr) {
-	msg := fmt.Sprintf("\\uok\\\\cd\\%s\\skey\\%s", request.Response.KeyHash, request.SKey)
-	encoded := protocol.XorGameSpy([]byte(msg))
-	conn.WriteToUDP(encoded, addr)
-}
-
-func (ap *AuthProxy) sendNotOkay(conn *net.UDPConn, request *authRequest, addr *net.UDPAddr) {
-	msg := fmt.Sprintf("\\unok\\\\cd\\%s\\skey\\%s\\errmsg\\Invalid Session", request.Response.KeyHash, request.SKey)
-	encoded := protocol.XorGameSpy([]byte(msg))
-	conn.WriteToUDP(encoded, addr)
-}
-
-func (ap *AuthProxy) sendJoinDeniedReport(conn *net.UDPConn, data map[string]any, pythonAddr *net.UDPAddr) {
-	if pythonAddr == nil {
-		slog.Warn("Cannot send join denied report: Python address is nil")
-		return
-	}
-
-	jsonData, err := json.Marshal(data)
-	if err != nil {
-		slog.Error("Error marshaling denied data", "error", err)
-		return
-	}
-
-	msg := append([]byte("\\denied\\\\"), jsonData...)
-	conn.WriteToUDP(msg, pythonAddr)
 }
