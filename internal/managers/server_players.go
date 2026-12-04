@@ -25,13 +25,7 @@ func (s *Server) ValidatePlayer(ctx context.Context, data types.ValidatePlayer) 
 	})
 	if err != nil {
 		if errors.Is(err, api.ErrInvalidAuth) {
-			return &ValidationResult{
-				Allow: false,
-				DenyData: map[string]any{
-					"denyReason": "invalid auth",
-					"keyHash":    data.KeyHash,
-				},
-			}, nil
+			return &ValidationResult{Allow: false}, nil
 		}
 
 		s.addPlayerMSError(data.KeyHash)

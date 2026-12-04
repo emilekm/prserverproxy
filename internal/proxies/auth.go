@@ -259,6 +259,13 @@ func (ap *AuthProxy) processAuthRequest(ctx context.Context, conn *net.UDPConn, 
 				applog.Error(err),
 			)
 		}
+		if result.DenyData == nil {
+			slog.LogAttrs(ctx, slog.LevelInfo, "auth_req_session_not_found",
+				slog.String("keyhash", request.Response.KeyHash),
+				applog.GSPort(gamespyPort),
+			)
+			return nil
+		}
 		err = serverConn.SendJoinDeniedReport(server.PythonAddr(), result.DenyData)
 		if err != nil {
 			slog.LogAttrs(ctx, slog.LevelWarn, "auth_req_send_denied_report",
