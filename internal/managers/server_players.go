@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/api"
+	"github.com/emilekm/prserverproxy/internal/types"
 )
 
 type ValidationResult struct {

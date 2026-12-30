@@ -3,7 +3,7 @@ package managers
 import (
 	"fmt"
 
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/types"
 )
 
 type ruleVerdict int

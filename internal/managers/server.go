@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/types"
 	syncmap "github.com/zolstein/sync-map"
 )
 

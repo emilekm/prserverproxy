@@ -4,7 +4,7 @@ flowchart TD
         A[Game Client]
     end
 
-    subgraph Proxy Application (go-prserverproxy)
+    subgraph Proxy Application (prserverproxy)
         B[UDP:27900 - ServerListProxy]
         C[UDP:29910 - AuthProxy]
         D[ServersManager]

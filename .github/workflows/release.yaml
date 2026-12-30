@@ -22,4 +22,4 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           push: true
-          tags: ghcr.io/alliance-community/go-prserverproxy:latest,ghcr.io/alliance-community/go-prserverproxy:${{ github.ref_name }}
+          tags: ghcr.io/emilekm/prserverproxy:latest,ghcr.io/emilekm/prserverproxy:${{ github.ref_name }}

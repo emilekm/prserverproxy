@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/protocol"
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/protocol"
+	"github.com/emilekm/prserverproxy/internal/types"
 )
 
 func TestHandleAddWhitelist(t *testing.T) {

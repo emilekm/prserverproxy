@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net"
 
-	applog "github.com/emilekm/go-prserverproxy/internal/log"
+	applog "github.com/emilekm/prserverproxy/internal/log"
 	"golang.org/x/sync/errgroup"
 )
 

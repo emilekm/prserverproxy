@@ -11,11 +11,11 @@ import (
 	"os/signal"
 	"time"
 
-	applog "github.com/emilekm/go-prserverproxy/internal/log"
+	applog "github.com/emilekm/prserverproxy/internal/log"
 
-	"github.com/emilekm/go-prserverproxy/internal/api"
-	"github.com/emilekm/go-prserverproxy/internal/managers"
-	"github.com/emilekm/go-prserverproxy/internal/proxies"
+	"github.com/emilekm/prserverproxy/internal/api"
+	"github.com/emilekm/prserverproxy/internal/managers"
+	"github.com/emilekm/prserverproxy/internal/proxies"
 	"golang.org/x/sync/errgroup"
 )
 

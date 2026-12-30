@@ -3,7 +3,7 @@ package managers
 import (
 	"testing"
 
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/types"
 )
 
 func TestWhitelistRule(t *testing.T) {

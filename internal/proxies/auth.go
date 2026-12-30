@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/helpers"
-	applog "github.com/emilekm/go-prserverproxy/internal/log"
-	"github.com/emilekm/go-prserverproxy/internal/protocol"
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/helpers"
+	applog "github.com/emilekm/prserverproxy/internal/log"
+	"github.com/emilekm/prserverproxy/internal/protocol"
+	"github.com/emilekm/prserverproxy/internal/types"
 	"golang.org/x/sync/errgroup"
 )
 

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/emilekm/go-prserverproxy/internal/protocol"
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/protocol"
+	"github.com/emilekm/prserverproxy/internal/types"
 )
 
 type packetWriter interface {

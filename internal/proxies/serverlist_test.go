@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/emilekm/go-prserverproxy/internal/managers"
+	"github.com/emilekm/prserverproxy/internal/managers"
 )
 
 func TestHandleKeepAlive(t *testing.T) {

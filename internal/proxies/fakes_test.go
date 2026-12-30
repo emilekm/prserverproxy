@@ -5,8 +5,8 @@ import (
 	"net"
 	"testing"
 
-	"github.com/emilekm/go-prserverproxy/internal/managers"
-	"github.com/emilekm/go-prserverproxy/internal/types"
+	"github.com/emilekm/prserverproxy/internal/managers"
+	"github.com/emilekm/prserverproxy/internal/types"
 )
 
 type fakeAPIClient struct {

@@ -1,4 +1,4 @@
-module github.com/emilekm/go-prserverproxy
+module github.com/emilekm/prserverproxy
 
 go 1.25.4
 
